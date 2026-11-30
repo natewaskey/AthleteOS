@@ -31,6 +31,16 @@
     pushups: { rank: 6, trials: 1, rest: 180, how: 'As many full push-ups as you can in 60 seconds, chest to a fist-height target.' },
     shuttle300: { rank: 7, trials: 1, rest: 300, how: '25 yd out and back, 6 times (300 yd). Full effort.' },
     mile: { rank: 8, trials: 1, rest: 0, how: 'Even pace, last test of the day.' },
+    erThrow: { rank: 0, trials: 2, rest: 0, how: 'Lying on your back, arm out to the side at 90°, elbow bent 90°. A partner rotates the hand back until the shoulder blade starts to move. Measure with a goniometer or phone angle app.' },
+    irThrow: { rank: 0, trials: 2, rest: 0, how: 'Same position. Partner holds the shoulder blade down and rotates the hand forward until it starts to lift. Measure the angle from vertical.' },
+    erNon: { rank: 0, trials: 2, rest: 0, how: 'As for the throwing arm, on the other side.' },
+    irNon: { rank: 0, trials: 2, rest: 0, how: 'As for the throwing arm, on the other side.' },
+    hipIRL: { rank: 0, trials: 2, rest: 0, how: 'Seated on a table, knees bent 90°. Let the left foot swing out (hip turning in) without the hips moving. Measure the shin angle from vertical.' },
+    hipIRR: { rank: 0, trials: 2, rest: 0, how: 'Same, right side.' },
+    mbRot: { rank: 3, trials: 3, rest: 60, how: 'Side-on to the throwing lane, 6 lb ball, step and throw as far as you can like a swing. Measure to where it first lands. Best of 3 from your hitting side.' },
+    mbScoop: { rank: 3, trials: 3, rest: 60, how: 'Facing the lane, 6 lb ball between the legs, scoop and throw forward and up as far as you can. Best of 3.' },
+    homeFirst: { rank: 5, trials: 2, rest: 180, how: 'From your batting stance at the plate, swing and run through first base. Time from contact (or the swing) to the bag.', camera: 'sprint' },
+    dash60: { rank: 5, trials: 2, rest: 240, how: 'Two-point start. Full effort through 60 yards. Rest fully between trials.', camera: 'sprint' },
   };
 
   const BATTERIES = {
@@ -40,6 +50,7 @@
     youth: { label: 'Youth (no max lifts)', tests: ['vertical', 'broad', 'proagility', 'split10', 'pushups'] },
     asymmetry: { label: 'Return to sport hops', tests: ['hopL', 'hopR', 'vertical', 'proagility'] },
     fitness: { label: 'Fitness', tests: ['bodyweight', 'pushups', 'pullups', 'shuttle300', 'mile'] },
+    baseball: { label: 'Baseball / softball', tests: ['bodyweight', 'erThrow', 'irThrow', 'erNon', 'irNon', 'hipIRL', 'hipIRR', 'vertical', 'broad', 'mbRot', 'mbScoop', 'split10', 'homeFirst', 'dash60'] },
   };
 
   // Tests in the recommended order.

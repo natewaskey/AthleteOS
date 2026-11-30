@@ -706,6 +706,21 @@
     { id: 'mile', name: '1-mile run', kind: 'endurance', unit: 'time', better: 'lower' },
     { id: 'shuttle300', name: '300-yard shuttle', kind: 'endurance', unit: 'time', better: 'lower' },
     { id: 'bodyweight', name: 'Body weight', kind: 'body', unit: 'weight', better: 'none' },
+    // Baseball and softball (idea 12). dist is metres, deg is degrees.
+    { id: 'dash60', name: '60-yard dash', kind: 'speed', unit: 'time', better: 'lower', sport: 'bat' },
+    { id: 'homeFirst', name: 'Home to first', kind: 'speed', unit: 'time', better: 'lower', sport: 'bat' },
+    { id: 'mbRot', name: 'Rotational med ball throw (6 lb)', kind: 'power', unit: 'dist', better: 'higher', sport: 'bat' },
+    { id: 'mbScoop', name: 'Scoop toss (6 lb)', kind: 'power', unit: 'dist', better: 'higher', sport: 'bat' },
+    { id: 'erThrow', name: 'Shoulder external rotation (throwing arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
+    { id: 'irThrow', name: 'Shoulder internal rotation (throwing arm)', kind: 'mobility', unit: 'deg', better: 'higher', sport: 'bat' },
+    { id: 'erNon', name: 'Shoulder external rotation (other arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
+    { id: 'irNon', name: 'Shoulder internal rotation (other arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
+    { id: 'hipIRL', name: 'Hip internal rotation (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
+    { id: 'hipIRR', name: 'Hip internal rotation (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
+    // Camera tests (idea 25), experimental. ms is metres per second.
+    { id: 'hipSep', name: 'Hip-shoulder separation (camera)', kind: 'power', unit: 'deg', better: 'higher', sport: 'bat', camera: 'hipShoulder' },
+    { id: 'strideCam', name: 'Stride length (camera)', kind: 'power', unit: 'dist', better: 'none', sport: 'bat', camera: 'stride' },
+    { id: 'mbSpeed', name: 'Med ball release speed (camera)', kind: 'power', unit: 'ms', better: 'higher', sport: 'bat', camera: 'throwSpeed' },
   ];
   const TEST_INFO = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 
@@ -747,6 +762,7 @@
 
   // Main goal ids; the catalog and behaviour live in goals.js.
   const FOCUS_IDS = ['faster', 'stronger', 'jump', 'endurance', 'agility', 'muscle', 'comeback', 'injuryfree', 'mobility', 'leaner', 'fit', 'habit', 'varsity', 'recruited', 'peak', 'inseason'];
+  const WARMUP_LENGTHS = ['quick', 'standard', 'full'];
   const LEVELS = ['rec', 'youth-club', 'high-school', 'club', 'college', 'pro', 'masters'];
 
   function normalizeAthlete(input) {
@@ -791,6 +807,10 @@
       recoveryLog: objList(input.recoveryLog, 3000),
       tendonPlan: input.tendonPlan && typeof input.tendonPlan === 'object' && input.tendonPlan.id ? { id: String(input.tendonPlan.id), stage: Math.max(0, Math.min(2, Number(input.tendonPlan.stage) || 0)), start: /^\d{4}-\d{2}-\d{2}$/.test(input.tendonPlan.start || '') ? input.tendonPlan.start : '' } : null,
       reviewSeen: String(input.reviewSeen || ''),
+      // Warm-up length the athlete picks before a session (quick / standard / full) and a log of warm-ups done.
+      warmupPref: WARMUP_LENGTHS.includes(input.warmupPref) ? input.warmupPref : 'standard',
+      warmupLog: objList(input.warmupLog, 1000),
+      seasonPhase: ['off', 'pre', 'in', 'post'].includes(input.seasonPhase) ? input.seasonPhase : '',
       routine: Array.isArray(input.routine) ? input.routine.map((x) => String(x).slice(0, 120)).filter(Boolean).slice(0, 12) : null,
       cueWords: String(input.cueWords || '').slice(0, 80),
       profile: normalizeProfile(input.profile),
@@ -976,6 +996,17 @@
       repTimes: Array.isArray(input.repTimes) ? input.repTimes.filter((x) => isFinite(x)).slice(0, 60).map((x) => +Number(x).toFixed(2)) : [],
       source: ['upload', 'camera', 'live'].includes(input.source) ? input.source : 'upload',
       fps: input.fps == null ? null : Math.round(Number(input.fps)) || null,
+      // Which pose model tracked it, and the clip's real frame timing (ideas 17, 22).
+      model: input.model === 'heavy' ? 'heavy' : 'full',
+      timing: input.timing && typeof input.timing === 'object' ? { fps: Number(input.timing.fps) || null, dropped: Math.max(0, Math.round(Number(input.timing.dropped) || 0)), blur: input.timing.blur == null ? null : Math.max(0, Math.min(1, Number(input.timing.blur) || 0)), real: !!input.timing.real } : null,
+      // Part of the clip that was analysed, in seconds (auto-trim, idea 31).
+      trim: input.trim && isFinite(input.trim.start) && isFinite(input.trim.end) && Number(input.trim.end) > Number(input.trim.start) ? { start: +Number(input.trim.start).toFixed(2), end: +Number(input.trim.end).toFixed(2) } : null,
+      // Staff member who filmed it for the athlete (coach filming mode, idea 32).
+      filmedBy: input.filmedBy ? String(input.filmedBy).slice(0, 80) : null,
+      // The other phone's clip of the same set (two phones at once, idea 21), and the time offset between them.
+      // Plate tracking result (idea 19): cm per pixel from the 45 cm plate and each rep's bar speed.
+      barTrack: input.barTrack && Array.isArray(input.barTrack.reps) ? { cmPerPx: Number(input.barTrack.cmPerPx) || null, lost: Math.max(0, Math.round(Number(input.barTrack.lost) || 0)), velocityLoss: input.barTrack.velocityLoss == null ? null : Math.round(Number(input.barTrack.velocityLoss)), reps: input.barTrack.reps.slice(0, 30).map((r) => ({ n: Math.round(Number(r.n) || 0), mcv: +Number(r.mcv || 0).toFixed(2), peak: +Number(r.peak || 0).toFixed(2), rom: Math.round(Number(r.rom) || 0), drift: Math.round(Number(r.drift) || 0) })) } : null,
+      pair: input.pair && input.pair.id ? { id: String(input.pair.id), offset: Number(input.pair.offset) || 0, r: input.pair.r == null ? null : Number(input.pair.r) } : null,
       // Copies kept in the team's cloud storage so a coach on another device can replay it.
       cloud: { video: !!(input.cloud && input.cloud.video), poses: !!(input.cloud && input.cloud.poses) },
     };
@@ -1268,6 +1299,11 @@
       ...(Array.isArray(input.fitted) && input.fitted.length ? { fitted: input.fitted.map(String).slice(0, 12) } : {}),
       ...(input.tapered ? { tapered: true } : {}),
       ...(input.recoveryDay ? { recoveryDay: true } : {}),
+      // Warm-up length picked for this session (warmup.js) and the warm-up as first built, so switching is lossless.
+      ...(WARMUP_LENGTHS.includes(input.warmupLength) ? { warmupLength: input.warmupLength } : {}),
+      ...(input.warmupOriginal && typeof input.warmupOriginal === 'object' && Array.isArray(input.warmupOriginal.items) ? { warmupOriginal: normalizePlanBlock(input.warmupOriginal) } : {}),
+      ...(input.warmupInfo && typeof input.warmupInfo === 'object' ? { warmupInfo: { dropped: (input.warmupInfo.dropped || []).map(String).slice(0, 20), added: (input.warmupInfo.added || []).map(String).slice(0, 30), prevention: !!input.warmupInfo.prevention } } : {}),
+      ...(input.warmupOnly ? { warmupOnly: true } : {}),
     };
   }
 
@@ -1417,6 +1453,7 @@
       notes: [], // session notes between coach and athlete
       brand: { color: '', logo: '' }, // team color and logo set by the coach
       announcements: [],
+      science: normalizeScience(),
     };
   }
 
@@ -1496,7 +1533,30 @@
   function normalizePolicy(raw) {
     const r = raw && typeof raw === 'object' ? raw : {};
     const certs = Array.isArray(r.prescribingCerts) ? r.prescribingCerts.filter((k) => CERTIFICATIONS[k]) : DEFAULT_PRESCRIBING_CERTS.slice();
-    return { prescribingCerts: [...new Set(certs)], athletePrograms: ATHLETE_PROGRAMMING[r.athletePrograms] ? r.athletePrograms : 'allowed' };
+    return {
+      prescribingCerts: [...new Set(certs)],
+      athletePrograms: ATHLETE_PROGRAMMING[r.athletePrograms] ? r.athletePrograms : 'allowed',
+      // Warm-up rules for the team: shortest length athletes may pick, and whether prevention items stay in Quick.
+      warmupMin: WARMUP_LENGTHS.includes(r.warmupMin) ? r.warmupMin : 'quick',
+      lockPrevention: r.lockPrevention !== false,
+      preventionPerWeek: Math.max(0, Math.min(7, Math.round(Number(r.preventionPerWeek ?? 2)))),
+    };
+  }
+
+  // Science review (science-review.js): status per claim, reference programs, reference-device sessions.
+  function normalizeScience(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const reviews = {};
+    for (const [id, v] of Object.entries(r.reviews && typeof r.reviews === 'object' ? r.reviews : {})) {
+      if (!v || typeof v !== 'object' || !['draft', 'reviewed', 'approved', 'disputed'].includes(v.status)) continue;
+      reviews[String(id).slice(0, 120)] = { status: v.status, by: String(v.by || '').slice(0, 80), cred: String(v.cred || '').slice(0, 80), date: /^\d{4}-\d{2}-\d{2}$/.test(v.date || '') ? v.date : '', note: String(v.note || '').slice(0, 1000), version: String(v.version || '').slice(0, 20) };
+    }
+    return {
+      reviews,
+      golden: objList(r.golden, 50),
+      refSessions: objList(r.refSessions, 500),
+      publish: !!r.publish,
+    };
   }
 
   // 'expired' | 'verified' | 'self' (self-reported), plus days until expiry (null if none).
@@ -1662,6 +1722,8 @@
       brand: normalizeBrand(raw.brand),
       // Coach posts to the team, optionally with a quick question athletes answer (coach-plus.js).
       announcements: objList(raw.announcements, 500),
+      // Science review records, reference programs and reference-device sessions (science-review.js).
+      science: normalizeScience(raw.science),
     };
   }
 
@@ -2209,6 +2271,8 @@
     DEFAULT_PRESCRIBING_CERTS,
     ATHLETE_PROGRAMMING,
     normalizePolicy,
+    normalizeScience,
+    WARMUP_LENGTHS,
     certStatus,
     canPrescribe,
     whyCantPrescribe,

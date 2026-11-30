@@ -37,6 +37,7 @@
     if (!isFinite(v) || v <= 0) return null;
     if (t.unit === 'jump') return imperial() ? v * 2.54 : v;
     if (t.unit === 'weight') return C.displayToKg(v, ctx.units());
+    if (t.unit === 'dist') return imperial() ? v * 0.3048 : v;
     return v;
   }
   function toShown(testId, v) {
@@ -44,9 +45,10 @@
     const t = C.TEST_INFO[testId];
     if (t.unit === 'jump') return imperial() ? +(v / 2.54).toFixed(1) : Math.round(v);
     if (t.unit === 'weight') return Math.round(C.kgToDisplay(v, ctx.units()));
+    if (t.unit === 'dist') return imperial() ? +(v / 0.3048).toFixed(1) : +v.toFixed(1);
     return v;
   }
-  const unit = (testId) => ({ time: 's', jump: imperial() ? 'in' : 'cm', weight: ctx.U().weight, reps: 'reps' })[C.TEST_INFO[testId].unit] || '';
+  const unit = (testId) => ({ time: 's', jump: imperial() ? 'in' : 'cm', weight: ctx.U().weight, reps: 'reps', dist: imperial() ? 'ft' : 'm', deg: '°' })[C.TEST_INFO[testId].unit] || '';
 
   function stepsHTML() {
     return `<div class="td-steps">${['Setup', ...td.tests.map((id) => C.TEST_INFO[id].name), 'Save'].map((l, k) => `<span class="${k - 1 === td.step ? 'on' : k - 1 < td.step ? 'done' : ''}">${esc(l)}</span>`).join('')}</div>`;

@@ -79,12 +79,27 @@
      * Upload an analysis's video and pose data so the coach (or the athlete on another device) can replay it.
      * Returns { video, poses } cloud paths for the fields that were uploaded.
      */
+    // Cloud storage limit per file (Supabase free plan: 50 MB); a little headroom.
+    UPLOAD_LIMIT: 48e6,
     async share(an) {
       const Cloud = root.Cloud;
       if (!Cloud || !Cloud.team || !Cloud.team()) return null;
       const out = { ...(an.cloud || {}) };
       if (an.videoId && !out.video) {
-        const blob = await Media.get(an.videoId);
+        let blob = await Media.get(an.videoId);
+        // Long clips over the upload limit: send only the part that was analysed (auto-trim, idea 31).
+        let shift = 0;
+        if (blob && blob.size > Media.UPLOAD_LIMIT && an.trim && root.CamCheck && root.CamCheck.trimClip) {
+          const cut = await root.CamCheck.trimClip(blob, an.trim.start, an.trim.end).catch(() => null);
+          if (cut && cut.size < blob.size) (blob = cut), (shift = an.trim.start);
+        }
+        if (blob && shift) {
+          const poses = await tx('readonly', (s) => s.get(an.id), POSES);
+          if (poses && poses.frames) {
+            const moved = { ...poses, frames: poses.frames.filter((f) => f.t >= shift - 0.01).map((f) => ({ ...f, t: +(f.t - shift).toFixed(3) })) };
+            out.poses = await Cloud.uploadMedia(Cloud.mediaPath(an.athleteId, `${an.id}.poses.json`), JSON.stringify(moved), 'application/json');
+          }
+        }
         if (blob) {
           const ext = /mp4/.test(blob.type) ? 'mp4' : /webm/.test(blob.type) ? 'webm' : 'mov';
           out.video = await Cloud.uploadMedia(Cloud.mediaPath(an.athleteId, `${an.videoId}.${ext}`), blob, blob.type || 'video/mp4');

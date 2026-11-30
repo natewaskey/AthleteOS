@@ -21,10 +21,19 @@
 
   // ---------- evidence ----------
 
-  const gradeChip = (g) => `<span class="ev-grade ev-${g}" title="${esc(E.GRADES[g].desc)}">${g} · ${esc(E.GRADES[g].label)}</span>`;
+  const gradeChip = (g) => (g && E.GRADES[g] ? `<span class="ev-grade ev-${g}" title="${esc(E.GRADES[g].desc)}">${g} · ${esc(E.GRADES[g].label)}</span>` : '');
+  const SR = () => root.ScienceReview;
+  // Review badge for a claim id ("Not yet reviewed", "Approved by …").
+  function reviewBadge(id, updated) {
+    if (!SR()) return '';
+    const s = SR().statusOf(ctx.state(), { id, updated }, today());
+    const cls = s.stale ? 'warn' : s.status === 'approved' ? 'good' : s.status === 'reviewed' ? 'cyan' : s.status === 'disputed' ? 'bad' : 'muted';
+    const who = s.review && s.review.by ? ` by ${s.review.by}${s.review.cred ? ` (${s.review.cred})` : ''}` : '';
+    return `<span class="ev-review ev-review-${cls}" title="${esc(s.label + who + (s.review ? ` on ${s.review.date}` : ''))}">${esc(s.stale ? 'Needs re-review' : s.label)}${s.status !== 'draft' && who ? esc(who) : ''}</span>`;
+  }
 
   function refsList(refs) {
-    return `<ul class="ev-refs">${refs.map((r) => `<li><strong>${esc(r.cite)}</strong>${r.source ? ` <span class="muted">· ${esc(r.source)}</span>` : ''}<div>${esc(r.finding)}</div></li>`).join('')}</ul>`;
+    return `<ul class="ev-refs">${refs.map((r) => `<li><strong>${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.cite)}</a>` : esc(r.cite)}</strong>${r.source ? ` <span class="muted">· ${esc(r.source)}${r.kind ? ` · ${esc(r.kind)}` : ''}</span>` : ''}${r.finding ? `<div>${esc(r.finding)}</div>` : ''}</li>`).join('')}</ul>`;
   }
 
   // Collapsible "The science" block for the why dialogs.
@@ -32,43 +41,76 @@
     const rules = keys.map((k) => E.forRule(k)).filter(Boolean);
     if (!rules.length) return '';
     return `<details class="ev-details"><summary>🔬 The science behind this</summary>
-      ${rules.map((r) => `<div class="ev-rule"><div class="row" style="gap:.5rem"><strong>${esc(r.label)}</strong>${gradeChip(r.grade)}</div>${refsList(r.refs)}</div>`).join('')}
-      <p class="hint">Evidence grades: A = meta-analyses or several trials, B = trials or cohorts, C = expert consensus. Summaries, not medical advice.</p></details>`;
+      ${rules.map((r) => `<div class="ev-rule"><div class="row" style="gap:.5rem;flex-wrap:wrap"><strong>${esc(r.label)}</strong>${gradeChip(r.grade)}${reviewBadge('rule.' + r.key, r.updated)}</div>${refsList(r.refs)}</div>`).join('')}
+      <p class="hint">Evidence grades: A = meta-analyses or several trials, B = trials or cohorts, C = expert consensus, P = coaching practice. Summaries, not medical advice.</p></details>`;
   }
 
   function evidenceChip(name) {
     const ev = E.forExercise(name);
-    return ev ? `<button type="button" class="ev-chip ev-${ev.grade}" data-sci="evidence" data-name="${esc(ev.name)}" title="Research: ${esc(ev.gradeInfo.label)} evidence" aria-label="Research behind ${esc(ev.name)}">🔬 ${ev.grade}</button>` : '';
+    return ev ? `<button type="button" class="ev-chip ev-${ev.grade}" data-sci="evidence" data-name="${esc(ev.name)}" title="Research: ${esc(ev.gradeInfo.label)}" aria-label="Research behind ${esc(ev.name)}">🔬 ${ev.grade}</button>` : '';
   }
 
   function evidenceBlock(name) {
     const ev = E.forExercise(name);
     if (!ev) return '';
-    return `<div class="ev-block"><div class="row" style="gap:.5rem"><h3 style="margin:0">🔬 Research</h3>${gradeChip(ev.grade)}</div><p class="muted small" style="margin:.3rem 0">${esc(ev.quality)}</p>${refsList(ev.refs)}</div>`;
+    return `<div class="ev-block"><div class="row" style="gap:.5rem;flex-wrap:wrap"><h3 style="margin:0">🔬 Research</h3>${gradeChip(ev.grade)}${reviewBadge(ev.id, ev.updated)}</div><p class="muted small" style="margin:.3rem 0">${esc(ev.quality)}${ev.family ? ` · evidence for ${esc(ev.family.toLowerCase())}` : ''}</p>${refsList(ev.refs)}</div>`;
   }
 
   function openEvidence(name) {
     const ev = E.forExercise(name);
     if (!ev) return;
     return dlg(`<div class="eyebrow">Research</div><h2 id="app-dialog-title">${esc(ev.name)}</h2>
-      <div class="row" style="gap:.5rem;margin:.3rem 0 .8rem">${gradeChip(ev.grade)}<span class="muted small">${esc(ev.quality)}</span></div>
+      <div class="row" style="gap:.5rem;margin:.3rem 0 .8rem;flex-wrap:wrap">${gradeChip(ev.grade)}${reviewBadge(ev.id, ev.updated)}<span class="muted small">${esc(ev.quality)}</span></div>
+      ${ev.family ? `<p class="small muted">No study tested this exact exercise, so this is the evidence for its family: <strong>${esc(ev.family)}</strong>.</p>` : ''}
       ${refsList(ev.refs)}
-      <p class="hint">${esc(ev.gradeInfo.desc)}.</p>
-      <div class="dialog-actions"><button type="button" class="btn btn-primary" data-dlg-cancel>Got it</button></div>`);
+      <p class="hint">${esc(ev.gradeInfo.desc)}. Links open the paper on PubMed.</p>
+      <div class="dialog-actions"><button type="button" class="btn btn-ghost" data-sci="library">Evidence library</button><button type="button" class="btn btn-primary" data-dlg-cancel>Got it</button></div>`);
   }
 
+  const AREA_LABEL = { program: 'Programming rules', warmup: 'Warm-ups', sport: 'Sport rules', scores: 'Scores and monitoring', camera: 'Camera measures', health: 'Health and return to sport' };
+  let libTab = 'exercises';
+  let libQuery = '';
+  function libraryHtml() {
+    const cov = E.coverage();
+    const pct = (n) => Math.round((100 * n) / Math.max(1, cov.total));
+    const C0 = ctx.C;
+    const q = libQuery.trim().toLowerCase();
+    let body = '';
+    if (libTab === 'exercises') {
+      const list = C0.EXERCISE_LIBRARY.filter((x) => !q || x.name.toLowerCase().includes(q)).slice(0, 80).map((x) => ({ x, ev: E.forExercise(x.name) }));
+      body = `<label class="sr-only" for="ev-search">Search exercises</label><input id="ev-search" type="search" data-sci-search placeholder="Search ${cov.total} exercises" value="${esc(libQuery)}" style="width:100%;margin:.4rem 0" />
+        ${list.map(({ x, ev }) => `<details class="ev-details"><summary>${esc(x.name)} ${gradeChip(ev.grade)} <span class="muted small">${esc(ev.family || ev.quality)}</span></summary>${refsList(ev.refs)}</details>`).join('') || '<p class="muted">No exercise matches.</p>'}
+        ${!q && cov.total > 80 ? '<p class="hint">Showing 80. Search to find the rest.</p>' : ''}`;
+    } else if (libTab === 'rules') {
+      const byArea = {};
+      for (const k of Object.keys(E.RULES)) (byArea[E.RULES[k].area] = byArea[E.RULES[k].area] || []).push(E.forRule(k));
+      body = Object.entries(AREA_LABEL).filter(([a]) => byArea[a]).map(([a, l]) => `<h3 class="why-sub">${esc(l)}</h3>${byArea[a].filter((r) => !q || r.label.toLowerCase().includes(q)).map((r) => `<details class="ev-details"><summary>${esc(r.label)} ${gradeChip(r.grade)} ${reviewBadge('rule.' + r.key, r.updated)}</summary>${refsList(r.refs)}${r.changes.length ? `<p class="small muted">Changes: ${r.changes.map((c) => `${esc(c.date)} ${esc(c.what)}`).join('; ')}</p>` : ''}</details>`).join('')}`).join('')
+        + `<details class="ev-details"><summary>${esc(E.PROGRAMMES.warmup.label)} ${gradeChip(E.PROGRAMMES.warmup.grade)}</summary>${refsList(E.PROGRAMMES.warmup.refs)}</details>`;
+    } else {
+      const S = root.Sources;
+      const ids = E.sourceIds().sort((a, b) => S.short(a).localeCompare(S.short(b)));
+      body = `<p class="small muted">${ids.length} sources. Each DOI and PubMed ID is checked against Crossref and PubMed automatically whenever the app changes.</p><ul class="ev-refs">${ids.map((id) => {
+        const s = S.SOURCES[id];
+        const l = S.link(id);
+        return `<li><strong>${l ? `<a href="${esc(l)}" target="_blank" rel="noopener">${esc(S.short(id))}</a>` : esc(S.short(id))}</strong> <span class="muted">· ${esc(s.journal)} · ${esc(S.KIND_LABEL[s.kind] || '')}</span><div>${esc(s.title)}</div></li>`;
+      }).join('')}</ul>`;
+    }
+    return `<div class="eyebrow">Evidence library</div><h2 id="app-dialog-title">The science behind Motiq</h2>
+      <p class="muted" style="margin-top:.2rem">Where the scores, warnings and exercise choices come from. Every one of the ${cov.total} exercises has a graded source.</p>
+      <div class="ev-coverage" role="img" aria-label="${pct(cov.A)}% grade A, ${pct(cov.B)}% B, ${pct(cov.C)}% C, ${pct(cov.P)}% coaching practice">${['A', 'B', 'C', 'P'].map((g) => `<span class="ev-bar ev-${g}" style="flex:${cov[g]}"></span>`).join('')}</div>
+      <div class="row small" style="gap:.6rem;flex-wrap:wrap;margin:.3rem 0 .6rem">${['A', 'B', 'C', 'P'].map((g) => `${gradeChip(g)} <span class="muted">${cov[g]}</span>`).join(' ')}</div>
+      <div class="segmented small-seg" role="tablist">${[['exercises', 'Exercises'], ['rules', 'Rules'], ['sources', 'Sources']].map(([k, l]) => `<button type="button" role="tab" data-sci="lib-tab" data-tab="${k}" aria-pressed="${libTab === k}">${l}</button>`).join('')}</div>
+      <div data-lib-body>${body}</div>
+      <p class="hint">Summaries, not medical advice. Grades: A strong, B moderate, C emerging, P coaching practice (no trials on that exercise; said plainly instead of borrowing a citation).</p>
+      <div class="dialog-actions">${coach() && root.ScienceReviewUI ? '<button type="button" class="btn btn-ghost" data-sci="review">Science review</button>' : ''}${root.ScienceReviewUI ? '<button type="button" class="btn btn-ghost" data-sci="our-science">How we check it</button>' : ''}<button type="button" class="btn btn-primary" data-dlg-cancel>Close</button></div>`;
+  }
+  function redrawLibrary() {
+    const el = Dialogs.el && Dialogs.el();
+    const box = el && el.querySelector('.app-dialog');
+    if (box) box.innerHTML = libraryHtml();
+  }
   function openLibrary() {
-    const rules = Object.keys(E.RULES).map((k) => ({ k, ...E.forRule(k) }));
-    const ex = Object.entries(E.EXERCISES).sort((a, b) => a[1].grade.localeCompare(b[1].grade) || a[0].localeCompare(b[0]));
-    return dlg(`<div class="eyebrow">Evidence library</div><h2 id="app-dialog-title">The science behind Motiq</h2>
-      <p class="muted" style="margin-top:.2rem">Where the scores, warnings and exercise choices come from. Grades: ${['A', 'B', 'C'].map(gradeChip).join(' ')}</p>
-      <h3 class="why-sub">Scores & rules</h3>
-      ${rules.map((r) => `<details class="ev-details"><summary>${esc(r.label)} ${gradeChip(r.grade)}</summary>${refsList(r.refs)}</details>`).join('')}
-      <h3 class="why-sub">Exercises</h3>
-      ${ex.map(([n, v]) => `<details class="ev-details"><summary>${esc(n)} ${gradeChip(v.grade)} <span class="muted small">${esc(v.quality)}</span></summary>${refsList(v.refs)}</details>`).join('')}
-      <details class="ev-details"><summary>${esc(E.PROGRAMMES.warmup.label)} ${gradeChip(E.PROGRAMMES.warmup.grade)}</summary>${refsList(E.PROGRAMMES.warmup.refs)}</details>
-      <p class="hint">Short-form citations (first author, year, journal). Reviewed summaries, not medical advice. Have a qualified sports scientist check them against your context.</p>
-      <div class="dialog-actions"><button type="button" class="btn btn-primary" data-dlg-cancel>Close</button></div>`);
+    return dlg(libraryHtml());
   }
 
   // ---------- personal baselines ----------
@@ -238,6 +280,9 @@
         return openEvidence(el.dataset.name);
       case 'library':
         return openLibrary();
+      case 'lib-tab':
+        libTab = el.dataset.tab;
+        return redrawLibrary();
       case 'science':
         return dlg(`<div class="eyebrow">The science</div><h2 id="app-dialog-title">Why we measure this</h2>${scienceSection(el.dataset.keys.split(',')).replace('<details class="ev-details">', '<details class="ev-details" open>')}<div class="dialog-actions"><button type="button" class="btn btn-ghost" data-sci="library">Full evidence library</button><button type="button" class="btn btn-primary" data-dlg-cancel>Got it</button></div>`);
       case 'import':
@@ -272,8 +317,16 @@
     E = root.Evidence;
     Imp = root.Importer;
     document.addEventListener('click', onClick);
+    document.addEventListener('input', (e) => {
+      if (!e.target.matches || !e.target.matches('[data-sci-search]')) return;
+      libQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      redrawLibrary();
+      const inp = document.querySelector('[data-sci-search]');
+      if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (_) { /* */ } }
+    });
     document.addEventListener('submit', onSubmit, true);
   }
 
-  root.ScienceUI = { init, scienceSection, evidenceChip, evidenceBlock, openEvidence, openLibrary, baselineCard, baselineWhy, performanceCard, ageCard, importCard, previewImport };
+  root.ScienceUI = { init, gradeChip, reviewBadge, refsList, scienceSection, evidenceChip, evidenceBlock, openEvidence, openLibrary, baselineCard, baselineWhy, performanceCard, ageCard, importCard, previewImport };
 })(window);

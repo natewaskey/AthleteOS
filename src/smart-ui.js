@@ -393,6 +393,9 @@
     if (unit === 'jump') return imperial() ? `${(v / 2.54).toFixed(1)} in` : `${Math.round(v)} cm`;
     if (unit === 'weight') return `${Math.round(C.kgToDisplay(v, ctx.units()))} ${ctx.U().weight}`;
     if (unit === 'minutes') return `${Math.round(v)} min`;
+    if (unit === 'dist') return imperial() ? `${(v / 0.3048).toFixed(1)} ft` : `${(+v).toFixed(1)} m`;
+    if (unit === 'deg') return `${Math.round(v)}°`;
+    if (unit === 'ms') return `${(+v).toFixed(1)} m/s`;
     if (unit === '%') return `${Math.round(v)}%`;
     return `${Math.round(v)} ${unit}`;
   }
@@ -405,10 +408,11 @@
     if (!isFinite(v) || v <= 0) return null;
     if (unit === 'jump') return imperial() ? v * 2.54 : v;
     if (unit === 'weight') return C.displayToKg(v, ctx.units());
+    if (unit === 'dist') return imperial() ? v * 0.3048 : v;
     return v;
   }
-  const inputUnit = (unit) => ({ time: 'seconds (or m:ss)', jump: imperial() ? 'inches' : 'cm', weight: ctx.U().weight, minutes: 'minutes a week', sessions: 'sessions a week', days: 'days', '%': '%', score: 'readiness score' })[unit] || unit;
-  const toInput = (unit, v) => (v == null ? '' : unit === 'jump' ? (imperial() ? (v / 2.54).toFixed(1) : Math.round(v)) : unit === 'weight' ? Math.round(C.kgToDisplay(v, ctx.units())) : unit === 'time' ? (+v).toFixed(2) : Math.round(v));
+  const inputUnit = (unit) => ({ time: 'seconds (or m:ss)', jump: imperial() ? 'inches' : 'cm', dist: imperial() ? 'feet' : 'metres', deg: 'degrees', weight: ctx.U().weight, minutes: 'minutes a week', sessions: 'sessions a week', days: 'days', '%': '%', score: 'readiness score' })[unit] || unit;
+  const toInput = (unit, v) => (v == null ? '' : unit === 'jump' ? (imperial() ? (v / 2.54).toFixed(1) : Math.round(v)) : unit === 'weight' ? Math.round(C.kgToDisplay(v, ctx.units())) : unit === 'time' ? (+v).toFixed(2) : unit === 'dist' ? (imperial() ? (v / 0.3048).toFixed(1) : (+v).toFixed(1)) : Math.round(v));
 
   function focusPicker({ compact = false, step = true } = {}) {
     const a = ctx.me();

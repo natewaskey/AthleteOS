@@ -337,6 +337,8 @@
       peakDate: String(fd.get('peakDate') || ''),
       // Growth spurt (from the athlete's height log) lowers jump volume and adds mobility.
       growthSpurt: ctx.role() === 'athlete' && root.Recovery ? !!(root.Recovery.growthCheck(ctx.me(), today()) || {}).active : false,
+      // Shoulder and hip range and rotational power test results steer the program (sports.js testSignals).
+      signals: ctx.role() === 'athlete' && root.Sports && root.Sports.testSignals ? root.Sports.testSignals(ctx.me(), ctx.state()) : null,
     };
   }
 
@@ -432,12 +434,15 @@
           ${!saved && form && form.engine !== 'claude' && BP() ? '<button class="btn" data-prog-action="compare">⇄ Compare</button>' : ''}
           ${saved && BP() ? '<button class="btn" data-prog-action="share-code">Share code</button>' : ''}
           ${saved && BP() && ctx.state().assignments.some((x) => x.programId === p.id) ? '<button class="btn" data-prog-action="report-card">Report card</button>' : ''}
+          ${saved && coach && root.ScienceReviewUI ? '<button class="btn" data-srv="golden" title="Use this program as the reference the builder is measured against">Use as reference</button>' : ''}
           <button class="btn" data-prog-action="save">${saved ? 'Save changes' : 'Save to library'}</button>
           <button class="btn btn-primary" data-prog-action="assign">${coach ? 'Assign to athletes' : 'Start this program'}</button>
         </div>
       </div>
       ${p.description ? `<div class="cue coach"><div>${esc(p.description)}</div></div>` : ''}
       ${warningsHTML(p)}
+      ${guidelineHTML(p)}
+      ${needsHTML(p)}
       ${compareHTML(p)}
       ${talkHTML()}
       <section class="card" style="margin-bottom:1rem">
@@ -491,6 +496,46 @@
     return `<section class="card prog-warnings" aria-label="Program checks"><h3>Program checks</h3>
       <ul>${w.map((x) => `<li class="${x.level}"><span>${x.level === 'warn' ? '⚠️' : 'ℹ️'} ${esc(x.text)}</span>${x.fix ? `<button type="button" class="btn btn-sm" data-prog-action="fix" data-id="${esc(x.id)}">${esc(x.fix.label)}</button>` : ''}</li>`).join('')}</ul>
       ${w.length > 1 ? '<button type="button" class="btn btn-sm btn-ghost" data-prog-action="fix-all">Fix all</button>' : ''}</section>`;
+  }
+
+  // Published-guideline check (guidelines.js): each check links to its sources.
+  function guidelineHTML(p) {
+    const G = root.Guidelines;
+    const E = root.Evidence;
+    if (!G || !E) return '';
+    const r = G.audit(p, checkCtx(p));
+    if (!r.checked.length) return '';
+    const by = {};
+    for (const i of r.issues) (by[i.rule] = by[i.rule] || []).push(i);
+    const ok = r.passed.length;
+    const chip = (g) => (root.ScienceUI && root.ScienceUI.gradeChip ? root.ScienceUI.gradeChip(g) : '');
+    return `<details class="card guideline-card"${r.issues.length ? ' open' : ''}><summary><strong>🔬 Guideline check</strong> <span class="${r.issues.length ? 'warn-text' : 'good-text'}">${ok} of ${r.checked.length} published guidelines met</span></summary>
+      <ul class="guideline-list">${r.checked.map((k) => {
+        const rule = E.forRule(k);
+        const iss = by[k] || [];
+        return `<li class="${iss.length ? 'warn' : 'ok'}"><span aria-hidden="true">${iss.length ? '⚠️' : '✓'}</span><div><button type="button" class="link-btn" data-sci="science" data-keys="${esc(k)}">${esc(rule ? rule.label : k)}</button> ${rule ? chip(rule.grade) : ''}${iss.length ? `<div class="small">${iss.slice(0, 3).map((i) => esc(i.text + (i.session ? ` (${i.session})` : ''))).join('<br/>')}</div>` : ''}</div></li>`;
+      }).join('')}</ul>
+      <p class="hint">Tap a guideline to see the research. Coaches can go outside these ranges on purpose; they're a check, not a rule.</p></details>`;
+  }
+
+  // "Why this fits <sport>": the sport's needs analysis and season phase (sports.js).
+  function needsHTML(p) {
+    const S = root.Sports;
+    const b = p.builtFor || {};
+    if (!S || !S.needs || !b.sport || b.sport === 'other') return '';
+    const n = S.needs(b.sport, b.position);
+    if (!n) return '';
+    const ph = S.phaseRules ? S.phaseRules(b.sport, p.phase) : null;
+    return `<details class="card needs-card"><summary><strong>Why this fits ${esc((C.SPORT_INFO[b.sport] || {}).label || b.sport)}${n.position ? ` (${esc(n.position)})` : ''}</strong></summary>
+      <div class="needs-grid">
+        <div><span class="eyebrow">Energy system</span><p>${esc(n.energy)}</p></div>
+        <div><span class="eyebrow">Key movements</span><p>${esc(n.movements.join(', '))}</p></div>
+        <div><span class="eyebrow">Qualities to build</span><p>${esc(n.qualities.join(', '))}</p></div>
+        <div><span class="eyebrow">Common injuries</span><p>${esc(n.injuries.join(', '))}</p></div>
+      </div>
+      ${n.focus && n.focus.length ? `<ul class="guideline-list">${n.focus.map((f) => `<li class="ok"><span aria-hidden="true">•</span><div>${esc(f)}</div></li>`).join('')}</ul>` : ''}
+      ${ph ? `<p class="small"><strong>${esc(ph.label)}:</strong> ${esc(ph.note)}</p>` : ''}
+      <p class="hint"><button type="button" class="link-btn" data-sci="science" data-keys="${esc(n.rules.join(','))}">The research behind this</button></p></details>`;
   }
 
   // The block bar: one segment per training block, sized by its weeks.
