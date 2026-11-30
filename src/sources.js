@@ -33,6 +33,9 @@
     andersson2017: { author: 'Andersson et al.', year: 2017, title: 'Preventing overuse shoulder injuries among throwing athletes: a cluster-randomised controlled trial in 660 elite handball players', journal: 'Br J Sports Med', doi: '10.1136/bjsports-2016-096226', pmid: '27313171', kind: 'rct' },
     sakata2019: { author: 'Sakata et al.', year: 2019, title: 'Throwing injuries in youth baseball players: can a prevention program help? A randomized controlled trial', journal: 'Am J Sports Med', doi: '10.1177/0363546519861378', pmid: '31336051', kind: 'rct' },
     gabbett2016: { author: 'Gabbett', year: 2016, title: 'The training-injury prevention paradox: should athletes be training smarter and harder?', journal: 'Br J Sports Med', doi: '10.1136/bjsports-2015-095788', pmid: '26758673', kind: 'review' },
+    croisier2008: { author: 'Croisier et al.', year: 2008, title: 'Strength imbalances and prevention of hamstring injury in professional soccer players: a prospective study', journal: 'Am J Sports Med', doi: '10.1177/0363546508316764', pmid: '18448578', kind: 'cohort' },
+    tyler2001: { author: 'Tyler et al.', year: 2001, title: 'The association of hip strength and flexibility with the incidence of adductor muscle strains in professional ice hockey players', journal: 'Am J Sports Med', doi: '10.1177/03635465010290020301', pmid: '11292035', kind: 'cohort' },
+    webster2018: { author: 'Webster & Hewett', year: 2018, title: 'Meta-analysis of meta-analyses of anterior cruciate ligament injury reduction training programs', journal: 'J Orthop Res', doi: '10.1002/jor.24043', pmid: '29737024', kind: 'meta' },
     malone2019: { author: 'Malone et al.', year: 2019, title: 'Can the workload-injury relationship be moderated by improved strength, speed and repeated-sprint qualities?', journal: 'J Sci Med Sport', doi: '10.1016/j.jsams.2018.01.010', pmid: '29449127', kind: 'cohort' },
 
     // ---------- baseball and throwing ----------

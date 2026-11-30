@@ -78,7 +78,7 @@ test('an approved session edit replaces the plan; sending back leaves plans alon
 });
 
 test('policy normalizes and PINs check', () => {
-  assert.deepEqual(C.normalizePolicy({ prescribingCerts: ['cscs', 'nope', 'cscs'], athletePrograms: 'bogus' }), { prescribingCerts: ['cscs'], athletePrograms: 'allowed' });
+  assert.deepEqual(C.normalizePolicy({ prescribingCerts: ['cscs', 'nope', 'cscs'], athletePrograms: 'bogus' }), { prescribingCerts: ['cscs'], athletePrograms: 'allowed', warmupMin: 'quick', lockPrevention: true, preventionPerWeek: 2 });
   const st = { pinHash: C.hashPin('1234') };
   assert.ok(C.pinOk(st, '1234'));
   assert.ok(!C.pinOk(st, '4321'));

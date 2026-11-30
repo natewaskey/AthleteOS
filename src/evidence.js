@@ -210,6 +210,11 @@
     { id: 'claim.reinjury-84', pattern: '84%', refs: ['grindem2016'] },
     { id: 'claim.taper-40-60', pattern: '40[–-]60%', refs: ['bosquet2007'] },
     { id: 'claim.velocity-20', pattern: '20% velocity loss', refs: ['pareja2017'] },
+    { id: 'claim.hq-60', pattern: 'under 60% of quad', refs: ['croisier2008'] },
+    { id: 'claim.adductor-17', pattern: '17×', refs: ['tyler2001'] },
+    { id: 'claim.nmt-30-50', pattern: '30–50% fewer injuries', refs: ['hubscher2010', 'emery2015', 'steffen2013'] },
+    { id: 'claim.acl-halves', pattern: 'roughly halves ACL', refs: ['webster2018'] },
+    { id: 'claim.ankle-35-40', pattern: '35–40% fewer ankle', refs: ['mcguine2006', 'hubscher2010'] },
     { id: 'claim.strength-third', pattern: 'to under a third', refs: ['lauersen2014'] },
   ];
 

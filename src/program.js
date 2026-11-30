@@ -276,7 +276,7 @@
 
   // ---------- progression & programs ----------
 
-  const PHASES = { off: 'Off-season', pre: 'Pre-season', in: 'In-season', peak: 'Peak / taper', rehab: 'Return to play', general: 'General prep' };
+  const PHASES = { off: 'Off-season', pre: 'Pre-season', in: 'In-season', post: 'Post-season', peak: 'Peak / taper', rehab: 'Return to play', general: 'General prep' };
 
   function normalizeProgression(p = {}) {
     return {
@@ -931,6 +931,20 @@
       scheme.acc = [scheme.acc[0], Math.max(scheme.acc[1], 10), 'rpe', 7];
     }
     if (exp === 'advanced' && goal !== 'return' && !youth) scheme.sets += 1;
+    // Season phase (idea 11): off-season builds, pre-season converts, in-season maintains, post-season recovers.
+    const PH = S.phaseRules ? S.phaseRules(sport.id, phaseIn) : null;
+    if (PH && !['in-season', 'return'].includes(goal)) {
+      scheme.sets = Math.max(2, scheme.sets + PH.setsDelta);
+      if (PH.maxRpe && scheme.load[0] === 'rpe') scheme.load = ['rpe', Math.min(scheme.load[1], PH.maxRpe)];
+      if (PH.maxPct && scheme.load[0] === 'pct') scheme.load = ['pct', Math.min(scheme.load[1], PH.maxPct)];
+      if (PH.maxRpe) scheme.acc = [scheme.acc[0], scheme.acc[1], scheme.acc[2], Math.min(scheme.acc[3], PH.maxRpe)];
+      if (PH.phase === 'post') {
+        lim.jumpsPerSession = Math.round(lim.jumpsPerSession * PH.plyo);
+        lim.jumpsPerWeek = Math.round(lim.jumpsPerWeek * PH.plyo);
+      }
+    }
+    // Test results that steer the program (idea 12): shoulder and hip range, rotational power.
+    const sig = input.signals && typeof input.signals === 'object' ? input.signals : {};
 
     // Areas to protect exclude movements that load them most (their primary stress), restrictions exclude whole
     // movement patterns, and the sport, position and level rule out what doesn't suit them.
@@ -981,7 +995,7 @@
     const wantsSpeed = canSprint && (focus.has('speed') || focus.has('agility') || goal === 'speed' || (anySpeed && goal !== 'return' && goal !== 'endurance'));
     const plyoF = prof.plyo * (inSeason ? prof.inSeason.plyo : 1);
     const wantsPlyo = !prof.noPatterns.includes('plyo') && (focus.has('plyo') || goal === 'power' || goal === 'speed' || (plyoF >= 0.5 && goal !== 'return' && goal !== 'endurance'));
-    const wantsCond = (focus.has('conditioning') || goal === 'endurance' || goal === 'general') && !(inSeason && !prof.inSeason.cond);
+    const wantsCond = (focus.has('conditioning') || goal === 'endurance' || goal === 'general' || !!(PH && PH.cond)) && !(inSeason && !prof.inSeason.cond);
     const sportName = sport.id === 'other' ? 'your training' : sport.label.toLowerCase();
     const WHY = {
       warmup: 'Warm-up: raises body temperature and opens up the hips and shoulders.',
@@ -1062,7 +1076,7 @@
       4: ['lower', 'upper', 'lower', 'upper'], 5: ['lower', 'upper', wantsSpeed ? 'speed' : 'conditioning', 'lower', 'upper'],
       6: ['lower', 'upper', wantsSpeed ? 'speed' : 'conditioning', 'lower', 'upper', 'recovery'],
     };
-    if (goal === 'in-season') splits[days] = days >= 3 ? ['full', canSprint ? 'speed' : 'conditioning', 'full'].slice(0, Math.min(days, prof.inSeason.maxLift + 1)) : ['full', 'full'].slice(0, days);
+    if (inSeason) splits[days] = days >= 3 ? ['full', canSprint ? 'speed' : 'conditioning', 'full'].slice(0, Math.min(days, prof.inSeason.maxLift + 1)) : ['full', 'full'].slice(0, days);
     const kinds = (splits[days] || splits[3]).slice(0, days);
 
     // Position extras go to the sessions they fit, spread out.
@@ -1207,6 +1221,12 @@
       }
       if (focus.has('mobility')) add('mobility', fromBlock('mobility', used, 2), {}, WHY.mobility);
       if (growing) add('mobility', ['Hip flexor stretch', 'Strap hamstring stretch'].filter((n) => ok(n) && !used.has(n)), {}, WHY.growth);
+      if ((sig.gird >= 20 || sig.trmDiff > 5) && kind !== 'lower') add('mobility', ['Sleeper stretch', 'Cross-body stretch'].filter((n) => ok(n) && !used.has(n)), { sets: 2 }, sig.gird >= 20 ? `Shoulder range: your throwing arm is ${sig.gird}° short on internal rotation.` : 'Shoulder range: total rotation is lower on your throwing arm.');
+      if (sig.hipIRDiff >= 10 && kind !== 'upper') add('mobility', ['90/90 hip switches', 'Windshield wipers'].filter((n) => ok(n) && !used.has(n)).slice(0, 1), { sets: 2 }, `Hip rotation: ${sig.hipIRDiff}° difference between sides.`);
+      if (sig.rotLow && kind !== 'upper' && prof.rot >= 0.5) {
+        const r2 = pick(gentle ? ROT_POWER.gentle : ROT_POWER.full, used);
+        if (r2) add('power', [r2], { sets: 3 }, 'Extra rotational power: your med ball throw is in the bottom third of the team.');
+      }
       const cd = matchedCooldown(kind, used, idx);
       if (cd.length) add('cooldown', cd, {}, WHY.cooldownFor(kind));
       else add('cooldown', fromBlock('cooldown', used, 1, (x) => !prof.noPatterns.includes(meta(x.name).pattern)), {}, WHY.cooldown);

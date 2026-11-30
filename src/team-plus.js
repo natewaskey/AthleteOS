@@ -327,6 +327,8 @@
       if (u === 'time') return v.toFixed(2) + ' s';
       if (u === 'jump') return units === 'metric' ? Math.round(v) + ' cm' : (v / 2.54).toFixed(1) + ' in';
       if (u === 'weight') return units === 'metric' ? Math.round(v) + ' kg' : Math.round(v / 0.45359237) + ' lb';
+      if (u === 'dist') return units === 'metric' ? v.toFixed(1) + ' m' : (v / 0.3048).toFixed(1) + ' ft';
+      if (u === 'deg') return Math.round(v) + '°';
       return String(v);
     };
     const rows = (state.athletes || []).map((a) => {

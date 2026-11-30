@@ -706,6 +706,17 @@
     { id: 'mile', name: '1-mile run', kind: 'endurance', unit: 'time', better: 'lower' },
     { id: 'shuttle300', name: '300-yard shuttle', kind: 'endurance', unit: 'time', better: 'lower' },
     { id: 'bodyweight', name: 'Body weight', kind: 'body', unit: 'weight', better: 'none' },
+    // Baseball and softball (idea 12). dist is metres, deg is degrees.
+    { id: 'dash60', name: '60-yard dash', kind: 'speed', unit: 'time', better: 'lower', sport: 'bat' },
+    { id: 'homeFirst', name: 'Home to first', kind: 'speed', unit: 'time', better: 'lower', sport: 'bat' },
+    { id: 'mbRot', name: 'Rotational med ball throw (6 lb)', kind: 'power', unit: 'dist', better: 'higher', sport: 'bat' },
+    { id: 'mbScoop', name: 'Scoop toss (6 lb)', kind: 'power', unit: 'dist', better: 'higher', sport: 'bat' },
+    { id: 'erThrow', name: 'Shoulder external rotation (throwing arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
+    { id: 'irThrow', name: 'Shoulder internal rotation (throwing arm)', kind: 'mobility', unit: 'deg', better: 'higher', sport: 'bat' },
+    { id: 'erNon', name: 'Shoulder external rotation (other arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
+    { id: 'irNon', name: 'Shoulder internal rotation (other arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
+    { id: 'hipIRL', name: 'Hip internal rotation (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
+    { id: 'hipIRR', name: 'Hip internal rotation (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
   ];
   const TEST_INFO = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 
@@ -747,6 +758,7 @@
 
   // Main goal ids; the catalog and behaviour live in goals.js.
   const FOCUS_IDS = ['faster', 'stronger', 'jump', 'endurance', 'agility', 'muscle', 'comeback', 'injuryfree', 'mobility', 'leaner', 'fit', 'habit', 'varsity', 'recruited', 'peak', 'inseason'];
+  const WARMUP_LENGTHS = ['quick', 'standard', 'full'];
   const LEVELS = ['rec', 'youth-club', 'high-school', 'club', 'college', 'pro', 'masters'];
 
   function normalizeAthlete(input) {
@@ -791,6 +803,10 @@
       recoveryLog: objList(input.recoveryLog, 3000),
       tendonPlan: input.tendonPlan && typeof input.tendonPlan === 'object' && input.tendonPlan.id ? { id: String(input.tendonPlan.id), stage: Math.max(0, Math.min(2, Number(input.tendonPlan.stage) || 0)), start: /^\d{4}-\d{2}-\d{2}$/.test(input.tendonPlan.start || '') ? input.tendonPlan.start : '' } : null,
       reviewSeen: String(input.reviewSeen || ''),
+      // Warm-up length the athlete picks before a session (quick / standard / full) and a log of warm-ups done.
+      warmupPref: WARMUP_LENGTHS.includes(input.warmupPref) ? input.warmupPref : 'standard',
+      warmupLog: objList(input.warmupLog, 1000),
+      seasonPhase: ['off', 'pre', 'in', 'post'].includes(input.seasonPhase) ? input.seasonPhase : '',
       routine: Array.isArray(input.routine) ? input.routine.map((x) => String(x).slice(0, 120)).filter(Boolean).slice(0, 12) : null,
       cueWords: String(input.cueWords || '').slice(0, 80),
       profile: normalizeProfile(input.profile),
@@ -1417,6 +1433,7 @@
       notes: [], // session notes between coach and athlete
       brand: { color: '', logo: '' }, // team color and logo set by the coach
       announcements: [],
+      science: normalizeScience(),
     };
   }
 
@@ -1496,7 +1513,30 @@
   function normalizePolicy(raw) {
     const r = raw && typeof raw === 'object' ? raw : {};
     const certs = Array.isArray(r.prescribingCerts) ? r.prescribingCerts.filter((k) => CERTIFICATIONS[k]) : DEFAULT_PRESCRIBING_CERTS.slice();
-    return { prescribingCerts: [...new Set(certs)], athletePrograms: ATHLETE_PROGRAMMING[r.athletePrograms] ? r.athletePrograms : 'allowed' };
+    return {
+      prescribingCerts: [...new Set(certs)],
+      athletePrograms: ATHLETE_PROGRAMMING[r.athletePrograms] ? r.athletePrograms : 'allowed',
+      // Warm-up rules for the team: shortest length athletes may pick, and whether prevention items stay in Quick.
+      warmupMin: WARMUP_LENGTHS.includes(r.warmupMin) ? r.warmupMin : 'quick',
+      lockPrevention: r.lockPrevention !== false,
+      preventionPerWeek: Math.max(0, Math.min(7, Math.round(Number(r.preventionPerWeek ?? 2)))),
+    };
+  }
+
+  // Science review (science-review.js): status per claim, reference programs, reference-device sessions.
+  function normalizeScience(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const reviews = {};
+    for (const [id, v] of Object.entries(r.reviews && typeof r.reviews === 'object' ? r.reviews : {})) {
+      if (!v || typeof v !== 'object' || !['draft', 'reviewed', 'approved', 'disputed'].includes(v.status)) continue;
+      reviews[String(id).slice(0, 120)] = { status: v.status, by: String(v.by || '').slice(0, 80), cred: String(v.cred || '').slice(0, 80), date: /^\d{4}-\d{2}-\d{2}$/.test(v.date || '') ? v.date : '', note: String(v.note || '').slice(0, 1000), version: String(v.version || '').slice(0, 20) };
+    }
+    return {
+      reviews,
+      golden: objList(r.golden, 50),
+      refSessions: objList(r.refSessions, 500),
+      publish: !!r.publish,
+    };
   }
 
   // 'expired' | 'verified' | 'self' (self-reported), plus days until expiry (null if none).
@@ -1662,6 +1702,8 @@
       brand: normalizeBrand(raw.brand),
       // Coach posts to the team, optionally with a quick question athletes answer (coach-plus.js).
       announcements: objList(raw.announcements, 500),
+      // Science review records, reference programs and reference-device sessions (science-review.js).
+      science: normalizeScience(raw.science),
     };
   }
 
@@ -2209,6 +2251,8 @@
     DEFAULT_PRESCRIBING_CERTS,
     ATHLETE_PROGRAMMING,
     normalizePolicy,
+    normalizeScience,
+    WARMUP_LENGTHS,
     certStatus,
     canPrescribe,
     whyCantPrescribe,

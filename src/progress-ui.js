@@ -23,6 +23,8 @@
     if (t.unit === 'time') return v >= 90 ? `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}` : `${v.toFixed(2)} s`;
     if (t.unit === 'jump') return imperial() ? `${(v / 2.54).toFixed(1)} in` : `${Math.round(v)} cm`;
     if (t.unit === 'weight') return `${Math.round(C.kgToDisplay(v, ctx.units()))} ${ctx.U().weight}`;
+    if (t.unit === 'dist') return imperial() ? `${(v / 0.3048).toFixed(1)} ft` : `${v.toFixed(1)} m`;
+    if (t.unit === 'deg') return `${Math.round(v)}°`;
     return `${Math.round(v)} reps`;
   }
 
@@ -31,6 +33,8 @@
     if (t.unit === 'time') return testId === 'mile' ? 'min:sec or seconds' : 'seconds';
     if (t.unit === 'jump') return imperial() ? 'inches' : 'cm';
     if (t.unit === 'weight') return ctx.U().weight;
+    if (t.unit === 'dist') return imperial() ? 'feet' : 'metres';
+    if (t.unit === 'deg') return 'degrees';
     return 'reps';
   }
 
@@ -46,6 +50,7 @@
     if (!isFinite(v) || v <= 0) return null;
     if (t.unit === 'jump') return imperial() ? v * 2.54 : v;
     if (t.unit === 'weight') return C.displayToKg(v, ctx.units());
+    if (t.unit === 'dist') return imperial() ? v * 0.3048 : v;
     return v;
   }
 
@@ -203,6 +208,8 @@
     if (t.unit === 'time') return `${d.toFixed(2)} s`;
     if (t.unit === 'jump') return imperial() ? `${(d / 2.54).toFixed(1)} in` : `${Math.round(d)} cm`;
     if (t.unit === 'weight') return `${Math.round(C.kgToDisplay(d, ctx.units()))} ${ctx.U().weight}`;
+    if (t.unit === 'dist') return imperial() ? `${(d / 0.3048).toFixed(1)} ft` : `${d.toFixed(1)} m`;
+    if (t.unit === 'deg') return `${Math.round(d)}°`;
     return `${Math.round(d)}`;
   }
 

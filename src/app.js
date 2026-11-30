@@ -2750,6 +2750,7 @@
   Cal.init(shared);
   if (window.Notes) Notes.init(shared);
   Sci.init(shared);
+  if (window.ScienceReviewUI) ScienceReviewUI.init({ ...shared, activeStaff, download });
   JumpUI.init(shared);
   if (window.FeedbackUI) FeedbackUI.init(shared);
   if (window.SprintUI) SprintUI.init(shared);
