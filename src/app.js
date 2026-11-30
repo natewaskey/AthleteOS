@@ -363,7 +363,7 @@
         <div><h2>${coach ? 'No check-in yet today' : 'How are you feeling?'}</h2>
         <p class="muted" style="margin:0">${coach ? 'Readiness appears once the athlete checks in.' : 'A quick check-in with the body map gives you (and your coach) a readiness score.'}</p></div></div></section>`;
     }
-    return `<section class="card span-6"><div class="card-head"><h3>Readiness ${window.Explain ? window.Explain.btn('readiness') : ''}</h3>${action}</div>
+    return `<section class="card span-6"><div class="card-head"><h3>Readiness ${window.Explain ? window.Explain.btn('readiness') : ''}${window.Trust ? window.Trust.chip('rule') : ''}</h3>${action}</div>
       <div class="readiness">
         <div class="ring band-${ready.band}" style="--pct:${ready.score}"><span>${ready.score}</span></div>
         <div><h2>${esc(ready.label)}</h2><p class="muted" style="margin:0">${esc(ready.advice)}</p>
@@ -381,7 +381,7 @@
     const ratioPct = load.ratio == null ? null : C.clamp((load.ratio / 2) * 100, 0, 100);
     const zonePill = { none: '', low: 'info', optimal: 'good', high: 'warn', danger: 'bad' }[load.zone.key];
     return `<section class="card span-6">
-      <div class="card-head"><h3>Training load ${window.Explain ? window.Explain.btn('acwr') : ''}</h3><div class="row" style="gap:.4rem">${zonePill ? `<span class="pill ${zonePill}">${esc(load.zone.label)}</span>` : ''}<button class="btn btn-sm btn-ghost" data-smart="why-load" data-athlete="${a.id}">Why?</button></div></div>
+      <div class="card-head"><h3>Training load ${window.Explain ? window.Explain.btn('acwr') : ''}${window.Trust ? window.Trust.chip('rule') : ''}</h3><div class="row" style="gap:.4rem">${zonePill ? `<span class="pill ${zonePill}">${esc(load.zone.label)}</span>` : ''}<button class="btn btn-sm btn-ghost" data-smart="why-load" data-athlete="${a.id}">Why?</button></div></div>
       <div class="row" style="align-items:baseline">
         <div class="stat">${load.ratio == null ? '—' : num(load.ratio, 2)}<small>ACWR</small></div>
         <div class="spacer"></div>
@@ -479,7 +479,7 @@
           .join('')}</tbody></table></div>`
       : '<p class="muted">Log distance-based sessions (runs, rides, swims, rows…) to see records here.</p>';
     const strHTML = strength.length
-      ? `<div class="table-wrap"><table><thead><tr><th>Exercise</th><th class="num">Best set</th><th class="num">e1RM</th></tr></thead><tbody>
+      ? `<div class="table-wrap"><table><thead><tr><th>Exercise</th><th class="num">Best set</th><th class="num">e1RM${window.Trust ? window.Trust.chip('estimated') : ''}</th></tr></thead><tbody>
         ${strength
           .map(
             (r) => `<tr><td>${esc(r.name)}<div class="muted small">${esc(fmtDate(r.date))}</div></td>
@@ -590,7 +590,7 @@
     const tone = ready ? { go: 'good', steady: 'info', easy: 'warn', rest: 'bad' }[ready.band] || '' : '';
     const facts = c ? [c.hrv ? `HRV ${c.hrv} ms` : '', c.sleep ? `Sleep ${num(c.sleep, 1)} h` : ''].filter(Boolean).join(' · ') : '';
     return `<section class="tile tile-ready">
-      <div class="tile-head"><span class="eyebrow">Readiness ${window.Explain ? window.Explain.btn('readiness') : ''}</span>${ready ? `<span class="pill ${tone}">${esc(ready.label)}</span>` : ''}</div>
+      <div class="tile-head"><span class="eyebrow">Readiness ${window.Explain ? window.Explain.btn('readiness') : ''}${window.Trust ? window.Trust.chip('rule') : ''}</span>${ready ? `<span class="pill ${tone}">${esc(ready.label)}</span>` : ''}</div>
       <div class="ready-row">
       <button class="ready-core ${ready ? 'band-' + ready.band : 'empty'}" style="--pct:${ready ? ready.score : 0}" ${ready ? 'data-smart="why-ready"' : 'data-action="open-checkin"'} aria-label="${ready ? `Readiness ${ready.score} out of 100. Show why` : 'No check-in yet. Check in'}">
         <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rc-orbit" cx="60" cy="60" r="57"/><circle class="rc-track" cx="60" cy="60" r="49"/><circle class="rc-arc" cx="60" cy="60" r="49" pathLength="100"/><circle class="rc-glow" cx="60" cy="60" r="38"/></svg>
@@ -606,7 +606,7 @@
     const tone = { none: '', low: 'info', optimal: 'good', high: 'warn', danger: 'bad' }[load.zone.key];
     const pos = load.ratio == null ? null : C.clamp((load.ratio / 2) * 100, 0, 100);
     return `<section class="tile tile-load">
-      <div class="tile-head"><span class="eyebrow">Training load ${window.Explain ? window.Explain.btn('acwr') : ''}</span>${tone ? `<span class="pill ${tone}">${esc(load.zone.label)}</span>` : ''}</div>
+      <div class="tile-head"><span class="eyebrow">Training load ${window.Explain ? window.Explain.btn('acwr') : ''}${window.Trust ? window.Trust.chip('rule') : ''}</span>${tone ? `<span class="pill ${tone}">${esc(load.zone.label)}</span>` : ''}</div>
       <button class="big-num" data-smart="why-load" data-athlete="${a.id}" aria-label="Training load. Show why"><strong>${load.ratio == null ? '—' : num(load.ratio, 2)}</strong><small>ACWR</small></button>
       <div class="zone-bar" aria-hidden="true"><i class="z-low"></i><i class="z-ok"></i><i class="z-high"></i><i class="z-bad"></i>${pos == null ? '' : `<b style="left:${pos}%"></b>`}</div>
       <div class="tile-scale"><span>0</span><span>0.8</span><span>1.3</span><span>1.5</span><span>2.0</span></div>
@@ -2743,6 +2743,7 @@
     U,
     storeVideo,
     solo,
+    activeStaff,
   });
 
   Health.init({ C, state: () => state, save, render, toast, esc, role, me, solo, athleteById, athleteName, coachName, relTime, fmtDate, units, activeStaff });
@@ -2751,6 +2752,7 @@
   if (window.Notes) Notes.init(shared);
   Sci.init(shared);
   if (window.ScienceReviewUI) ScienceReviewUI.init({ ...shared, activeStaff, download });
+  if (window.ValidationUI) ValidationUI.init({ ...shared });
   JumpUI.init(shared);
   if (window.FeedbackUI) FeedbackUI.init(shared);
   if (window.SprintUI) SprintUI.init(shared);

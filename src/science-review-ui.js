@@ -131,11 +131,14 @@
       <h3 class="why-sub">3. The numbers are tested</h3>
       <p>Every program the builder can make (over 4,000 sport, goal, level and age combinations) is checked against published limits: jump contacts, sprint volume, youth loading, rest, weekly sets and progression.</p>
       <h3 class="why-sub">4. People review it</h3>
-      <p>${sum.reviewed + sum.approved} of ${sum.total} claims reviewed${reviewers.length ? ` by ${reviewers.map((r) => esc(r.by + (r.cred ? ` (${r.cred})` : ''))).join(', ')}` : ''}. Reviews expire after a year.</p>
+      <p>${sum.reviewed + sum.approved} of ${sum.total} claims reviewed${reviewers.length && (ctx.role() === 'coach' || (st().science && st().science.publish)) ? ` by ${reviewers.map((r) => esc(r.by + (r.cred ? ` (${r.cred})` : ''))).join(', ')}` : ''}. Reviews expire after a year.</p>
       <h3 class="why-sub">5. The camera is measured against people and devices</h3>
       <p>${val && val.labels.n ? `Coaches marked ${val.labels.n} form checks right or wrong; the camera agreed ${val.labels.pct}% of the time. Checks under 80% agreement are labelled Beta.` : 'Coaches mark form-check results right or wrong, and camera numbers are compared with jump mats, goniometers and bar-speed devices. Checks under 80% agreement are labelled Beta.'}</p>
+      <h3 class="why-sub">6. Every number says how it was made</h3>
+      <p>${root.Trust ? Object.values(root.Trust.LEVELS).map((l) => `<strong>${esc(l.label)}</strong>: ${esc(l.text)}`).join(' ') : ''}</p>
+      ${ctx.role() === 'coach' && me().head ? `<label class="check" style="margin-top:.5rem"><input type="checkbox" data-srv-publish ${st().science && st().science.publish ? 'checked' : ''}/> Show my team who reviewed the science (names and credentials)</label>` : ''}
       <p class="hint">Motiq gives training guidance, not medical advice.</p>
-      <div class="dialog-actions">${ctx.role() === 'coach' ? '<button type="button" class="btn btn-ghost" data-srv="review">Science review</button>' : ''}<button type="button" class="btn btn-ghost" data-sci="library">Evidence library</button><button type="button" class="btn btn-primary" data-dlg-cancel>Close</button></div>`;
+      <div class="dialog-actions">${ctx.role() === 'coach' ? '<button type="button" class="btn btn-ghost" data-srv="review">Science review</button>' : ''}<button type="button" class="btn btn-ghost" data-srv="validation">Camera accuracy</button><button type="button" class="btn btn-ghost" data-sci="library">Evidence library</button><button type="button" class="btn btn-primary" data-dlg-cancel>Close</button></div>`;
   }
 
   // ---------- events ----------
@@ -180,6 +183,13 @@
   }
 
   function onChange(e) {
+    if (e.target.matches && e.target.matches('[data-srv-publish]')) {
+      const s = st();
+      s.science = s.science || ctx.C.normalizeScience();
+      s.science.publish = e.target.checked;
+      ctx.save();
+      return ctx.toast(e.target.checked ? 'Your team can see who reviewed the science' : 'Reviewer names hidden from your team');
+    }
     const f = e.target.closest && e.target.closest('[data-srv-filter]');
     if (!f) return;
     filter[f.dataset.srvFilter] = f.value;

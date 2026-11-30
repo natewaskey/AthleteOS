@@ -324,3 +324,32 @@ test('lift profiles open from Progress on the demo team', async () => {
   assert.deepStrictEqual(errors, []);
   await context.close();
 });
+
+test('accuracy update: more data points, camera accuracy page, coach filming setup', async () => {
+  const { context, page, errors } = await fresh();
+  await demoTeam(page);
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('athleteos:v1'));
+    s.session.role = 'coach';
+    localStorage.setItem('athleteos:v1', JSON.stringify(s));
+  });
+  await page.reload();
+  await page.waitForTimeout(300);
+  const id = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('athleteos:v1')); return (s.analyses.find((a) => a.exercise === 'squat') || s.analyses[0]).id; });
+  await visit(page, 'form/' + id);
+  await page.waitForSelector('#form-detail .score-card', { timeout: 15000 });
+  assert.match(await text(page), /More data points/);
+  assert.ok(await page.locator('.trust').count(), 'trust labels on checks');
+  await page.click('[data-val=open]');
+  await page.waitForSelector('text=How accurate is the camera?');
+  await page.click('[data-val=lab]');
+  await page.waitForSelector('text=correct', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await visit(page, 'form');
+  await page.click('[data-form-action=coach-film]');
+  await page.waitForSelector('[data-coach-film]');
+  assert.ok(await page.locator('[data-coach-film] input[name=who]').count() > 1);
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
+

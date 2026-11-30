@@ -43,6 +43,7 @@
     if (info.unit === 'weight') return units === 'imperial' ? `${Math.round(v / 0.45359237 / 5) * 5} lb` : `${Math.round(v)} kg`;
     if (info.unit === 'dist') return units === 'imperial' ? `${(v / 0.3048).toFixed(1)} ft` : `${Number(v).toFixed(1)} m`;
     if (info.unit === 'deg') return `${Math.round(v)}°`;
+    if (info.unit === 'ms') return `${Number(v).toFixed(1)} m/s`;
     return `${Math.round(v)} reps`;
   }
   const avg = (v) => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : null);

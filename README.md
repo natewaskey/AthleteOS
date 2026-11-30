@@ -169,6 +169,19 @@ One place that looks at the body as a whole over months and years, built to keep
 - **Coach view:** a Devices card on each athlete page shows HRV and resting HR against the athlete's normal, sleep and recovery, plus a 14-day HRV trend. HRV more than 15% below normal, under 6 hours of sleep or device recovery under 34% shows up as a flag on the team list.
 - Tokens stay on the server (Supabase `wearables` function); the app never sees them. Setup: [docs/WEARABLES.md](docs/WEARABLES.md).
 
+### Accuracy and science (v1.2)
+- **Every claim has a source:** all exercises, programming, warm-up, sport and camera rules link to graded sources (`src/sources.js`, `src/evidence.js`). Where no study exists the app says *coaching practice*.
+- **Checked by machine:** `tools/verify-citations.js` looks up every DOI (Crossref) and PubMed ID in CI; `tools/claims-audit.js` fails on any research-style number in the app that isn't registered with a source; `test/guidelines.test.js` audits every program the builder can make against published limits (`src/guidelines.js`).
+- **Science review:** coaches mark claims reviewed, the head coach approves, reviews expire after a year; CSV export for an outside reviewer; reference ("golden") programs compare the builder with the coach's own programming.
+- **Sport specific:** needs analysis per sport, baseball/softball by position (pitcher, catcher, hitter), off/pre/in/post season phases, baseball tests and arm-care signals that change the program.
+- **Warm-up length:** Quick (~5 min), Standard (~10) or Full (~15-20, with the sport's whole prevention routine). Coaches can set a minimum and a weekly prevention target; "warm-up only" for before practice or a game.
+- **More camera data points:** larger pose model for saved clips, 3D joint angles from world points, heel/toe/wrist detail, real frame timestamps, blur detection, and *Not measured* (left out of the score) when a joint wasn't clearly seen.
+- **Bar speed from the plate:** tap the plate, Motiq sizes it from its 45 cm diameter and tracks it for mean/peak speed, range and drift per rep (`src/bartrack.js`).
+- **Two phones at once:** clips of the same set are synced from the movement itself, reps paired and 3D points merged.
+- **Camera accuracy page:** coach agreement per check (Beta under 80%), sessions against reference devices (bias and 95% limits), and the simulated lab test.
+- **Recording options:** visual countdown, auto-stop, hands-free start/stop (hands above head), frame-rate presets, outline of last setup, grid and level line, lens/zoom/focus/exposure/torch where the browser allows, auto-trim, coach filming one athlete after another, and rep-by-rep video compare.
+- **Trust labels:** numbers are marked Measured, Estimated or Rule of thumb.
+
 ### Camera accuracy
 - **Camera check before recording:** form checks and jump tests can be recorded in the app. A live checklist (in frame, distance, angle, level, light, frame rate, phone still) must be all green for a second before recording unlocks, and the setup is saved so the next session films from the same spot.
 - **Size calibration:** 📏 on the video player: tap both ends of something of known size (bumper plate 45 cm, a tape measure, a box) and distances and bar speed use that instead of the athlete's height.
@@ -407,6 +420,14 @@ src/smart-ui.js       why dialogs, 10-second check-in, voice log, adapt/risk/par
 src/science.js        personal baselines, age bands, maturity offset, velocity profiles, GPS weeks
 src/importer.js       CSV import for HRV, jumps, GPS and bar velocity
 src/evidence.js       research grades and citations for exercises and scoring rules
+src/sources.js        bibliography (DOI / PubMed) used by the evidence library
+src/guidelines.js     audits a program against published limits
+src/science-review.js review status, reference programs, data from the coach
+src/warmup.js         Quick / Standard / Full warm-ups
+src/camera-plus.js    3D angles, hands/feet, timing, blur, coverage, two-phone sync, baseball camera tests
+src/bartrack.js       plate tracking and bar speed
+src/validation.js     camera agreement with coaches and reference devices
+src/trust.js          Measured / Estimated / Rule of thumb labels
 src/jump.js           camera jump testing: flight time, height, contact time, RSI, slow-motion check
 src/jump-ui.js        jump test dialog, jump testing card, left vs right card
 src/camcheck.js       camera check before recording (framing, distance, angle, level, light, fps), in-app recorder

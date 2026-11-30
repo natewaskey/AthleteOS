@@ -717,6 +717,10 @@
     { id: 'irNon', name: 'Shoulder internal rotation (other arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
     { id: 'hipIRL', name: 'Hip internal rotation (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
     { id: 'hipIRR', name: 'Hip internal rotation (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
+    // Camera tests (idea 25), experimental. ms is metres per second.
+    { id: 'hipSep', name: 'Hip-shoulder separation (camera)', kind: 'power', unit: 'deg', better: 'higher', sport: 'bat', camera: 'hipShoulder' },
+    { id: 'strideCam', name: 'Stride length (camera)', kind: 'power', unit: 'dist', better: 'none', sport: 'bat', camera: 'stride' },
+    { id: 'mbSpeed', name: 'Med ball release speed (camera)', kind: 'power', unit: 'ms', better: 'higher', sport: 'bat', camera: 'throwSpeed' },
   ];
   const TEST_INFO = Object.fromEntries(TESTS.map((t) => [t.id, t]));
 
@@ -992,6 +996,17 @@
       repTimes: Array.isArray(input.repTimes) ? input.repTimes.filter((x) => isFinite(x)).slice(0, 60).map((x) => +Number(x).toFixed(2)) : [],
       source: ['upload', 'camera', 'live'].includes(input.source) ? input.source : 'upload',
       fps: input.fps == null ? null : Math.round(Number(input.fps)) || null,
+      // Which pose model tracked it, and the clip's real frame timing (ideas 17, 22).
+      model: input.model === 'heavy' ? 'heavy' : 'full',
+      timing: input.timing && typeof input.timing === 'object' ? { fps: Number(input.timing.fps) || null, dropped: Math.max(0, Math.round(Number(input.timing.dropped) || 0)), blur: input.timing.blur == null ? null : Math.max(0, Math.min(1, Number(input.timing.blur) || 0)), real: !!input.timing.real } : null,
+      // Part of the clip that was analysed, in seconds (auto-trim, idea 31).
+      trim: input.trim && isFinite(input.trim.start) && isFinite(input.trim.end) && Number(input.trim.end) > Number(input.trim.start) ? { start: +Number(input.trim.start).toFixed(2), end: +Number(input.trim.end).toFixed(2) } : null,
+      // Staff member who filmed it for the athlete (coach filming mode, idea 32).
+      filmedBy: input.filmedBy ? String(input.filmedBy).slice(0, 80) : null,
+      // The other phone's clip of the same set (two phones at once, idea 21), and the time offset between them.
+      // Plate tracking result (idea 19): cm per pixel from the 45 cm plate and each rep's bar speed.
+      barTrack: input.barTrack && Array.isArray(input.barTrack.reps) ? { cmPerPx: Number(input.barTrack.cmPerPx) || null, lost: Math.max(0, Math.round(Number(input.barTrack.lost) || 0)), velocityLoss: input.barTrack.velocityLoss == null ? null : Math.round(Number(input.barTrack.velocityLoss)), reps: input.barTrack.reps.slice(0, 30).map((r) => ({ n: Math.round(Number(r.n) || 0), mcv: +Number(r.mcv || 0).toFixed(2), peak: +Number(r.peak || 0).toFixed(2), rom: Math.round(Number(r.rom) || 0), drift: Math.round(Number(r.drift) || 0) })) } : null,
+      pair: input.pair && input.pair.id ? { id: String(input.pair.id), offset: Number(input.pair.offset) || 0, r: input.pair.r == null ? null : Number(input.pair.r) } : null,
       // Copies kept in the team's cloud storage so a coach on another device can replay it.
       cloud: { video: !!(input.cloud && input.cloud.video), poses: !!(input.cloud && input.cloud.poses) },
     };

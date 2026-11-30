@@ -54,6 +54,9 @@
     'step-down': { view: 'front', distance: 2.5, height: 'knee' },
     balance: { view: 'front', distance: 3, height: 'hip' },
     landing: { view: 'front', distance: 4, height: 'knee' },
+    hipShoulder: { view: 'front', distance: 3, height: 'chest' },
+    stride: { view: 'side', distance: 4, height: 'hip' },
+    throwSpeed: { view: 'side', distance: 4, height: 'hip' },
   };
 
   // ---------- mobility card ----------
@@ -73,6 +76,30 @@
     return `<section class="card ${span}"><div class="card-head"><h3>📐 Mobility by camera</h3><span class="muted small">Measured in degrees from a short clip</span></div>
       <div class="table-wrap"><table class="rc-table"><thead><tr><th>Test</th><th class="num">Left</th><th class="num">Right</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="hint" style="margin:.4rem 0 0">Retest every 4–6 weeks. A change of 5° or more is a real change; smaller differences are normal day-to-day variation.</p></section>`;
+  }
+
+  // ---------- baseball camera tests (idea 25) ----------
+
+  function throwCard(a, { span = 'span-6' } = {}) {
+    if (!T() || !root.Sports) return '';
+    const prof = root.Sports.profile(a.sport || 'other', a.position || '');
+    if (prof.family !== 'bat' && !prof.arm) return '';
+    const ids = Object.entries(T().TESTS).filter(([, t]) => t.kind === 'throw');
+    const last = (testId) => (a.tests || []).filter((x) => x.testId === testId).sort((x, y) => (x.date < y.date ? 1 : -1))[0];
+    const fmt = (testId, v) => {
+      const u = C.TEST_INFO[testId].unit;
+      return u === 'deg' ? `${Math.round(v)}°` : u === 'ms' ? `${(+v).toFixed(1)} m/s` : `${(+v).toFixed(2)} m`;
+    };
+    const rows = ids.map(([id, t]) => {
+      const testId = { hipShoulder: 'hipSep', stride: 'strideCam', throwSpeed: 'mbSpeed' }[id];
+      const x = last(testId);
+      return `<tr><td><strong>${esc(t.label)}</strong> <span class="pill warn" title="No published phone-camera norms yet">Experimental</span><div class="muted small">${esc(t.norm.text)}</div></td>
+        <td class="num">${x ? fmt(testId, x.value) : '<span class="muted">–</span>'}${x ? `<div class="muted small">${esc(ctx.relDate ? ctx.relDate(x.date) : x.date)}</div>` : ''}</td>
+        <td><button class="btn btn-sm" data-mob="camera" data-test="${id}" data-athlete="${a.id}">📹 Test</button></td></tr>`;
+    }).join('');
+    return `<section class="card ${span}"><div class="card-head"><h3>⚾ Swing and throw by camera</h3><span class="muted small">From a short clip</span></div>
+      <div class="table-wrap"><table class="rc-table"><thead><tr><th>Test</th><th class="num">Latest</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint" style="margin:.4rem 0 0">These are new and not yet checked against lab equipment. Use them to track yourself over time.</p></section>`;
   }
 
   // ---------- body blueprint (#45) ----------
@@ -127,7 +154,7 @@
 
   function resultHTML(t, res) {
     if (res.error) return `<p class="banner bad">${esc(res.error)}</p>`;
-    const big = res.unit === 'grade' ? `${res.value}/3` : res.unit === 'errors' ? `${res.value} error${res.value === 1 ? '' : 's'}` : `${res.value}${res.unit === '°' ? '°' : ' ' + res.unit}`;
+    const big = res.display ? res.display : res.unit === 'grade' ? `${res.value}/3` : res.unit === 'errors' ? `${res.value} error${res.value === 1 ? '' : 's'}` : `${res.value}${res.unit === '°' ? '°' : ' ' + res.unit}`;
     return `<div class="jump-best"><div><div class="muted small">${esc(t.label)}${res.side ? ` · ${esc(res.side)}` : ''}</div><div class="big">${big}</div></div>${res.cm != null ? `<div><div class="muted small">Knee to wall</div><div>≈ ${res.cm} cm</div></div>` : ''}${res.swayCm != null ? `<div><div class="muted small">Sway</div><div>${res.swayCm} cm/s</div></div>` : ''}</div>
       ${res.items && res.items.length ? `<ul class="list checks">${res.items.map((x) => `<li><span class="dot ${x.ok ? 'good' : 'bad'}"></span><div class="main"><strong>${esc(x.label)}</strong> <span class="muted">· ${esc(x.text)}</span></div></li>`).join('')}</ul>` : ''}
       ${(res.notes || []).map((n) => `<p class="hint" style="margin:.3rem 0 0">${esc(n)}</p>`).join('')}`;
@@ -192,6 +219,16 @@
       root.Dialogs.close();
       return;
     }
+    if (t.kind === 'throw' && res.testId && res.value != null) {
+      const a = ctx.athleteById(last.athleteId);
+      a.tests = a.tests || [];
+      a.tests.push(C.normalizeTestResult({ testId: res.testId, date: today(), value: res.value, by: 'self' }));
+      ctx.save();
+      root.Dialogs.close();
+      ctx.toast(`${t.label} saved`);
+      ctx.render();
+      return;
+    }
     if (t.kind === 'mobility') {
       const a = ctx.athleteById(last.athleteId);
       a.mobility = (a.mobility || []).filter((m) => !(m.date === today() && m.test === testId && m.side === res.side));
@@ -228,5 +265,5 @@
     document.addEventListener('click', onClick);
   }
 
-  root.MobilityUI = { init, card, blueprintCard, openCamera, filmDiagram, FILM };
+  root.MobilityUI = { init, card, blueprintCard, throwCard, openCamera, filmDiagram, FILM };
 })(window);

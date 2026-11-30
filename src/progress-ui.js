@@ -25,6 +25,7 @@
     if (t.unit === 'weight') return `${Math.round(C.kgToDisplay(v, ctx.units()))} ${ctx.U().weight}`;
     if (t.unit === 'dist') return imperial() ? `${(v / 0.3048).toFixed(1)} ft` : `${v.toFixed(1)} m`;
     if (t.unit === 'deg') return `${Math.round(v)}°`;
+    if (t.unit === 'ms') return imperial() ? `${Math.round(v * 2.237)} mph` : `${(+v).toFixed(1)} m/s`;
     return `${Math.round(v)} reps`;
   }
 
@@ -35,6 +36,7 @@
     if (t.unit === 'weight') return ctx.U().weight;
     if (t.unit === 'dist') return imperial() ? 'feet' : 'metres';
     if (t.unit === 'deg') return 'degrees';
+    if (t.unit === 'ms') return imperial() ? 'mph' : 'm/s';
     return 'reps';
   }
 
@@ -51,6 +53,7 @@
     if (t.unit === 'jump') return imperial() ? v * 2.54 : v;
     if (t.unit === 'weight') return C.displayToKg(v, ctx.units());
     if (t.unit === 'dist') return imperial() ? v * 0.3048 : v;
+    if (t.unit === 'ms') return imperial() ? v / 2.237 : v;
     return v;
   }
 
@@ -210,6 +213,7 @@
     if (t.unit === 'weight') return `${Math.round(C.kgToDisplay(d, ctx.units()))} ${ctx.U().weight}`;
     if (t.unit === 'dist') return imperial() ? `${(d / 0.3048).toFixed(1)} ft` : `${d.toFixed(1)} m`;
     if (t.unit === 'deg') return `${Math.round(d)}°`;
+    if (t.unit === 'ms') return `${(+d).toFixed(1)} m/s`;
     return `${Math.round(d)}`;
   }
 

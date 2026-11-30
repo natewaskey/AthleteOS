@@ -6,10 +6,22 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.2.0',
+      date: '2026-11-30',
+      title: 'Accurate and science-backed',
+      items: [
+        ['shield', 'Every claim has a source', 'Each exercise and rule links to its research, graded A to C, and the links are checked by machine on every update. Numbers say whether they are Measured, Estimated or a Rule of thumb.'],
+        ['target', 'Built for your sport', 'Programs follow your sport, position and season phase, with baseball and softball tests and arm care that change the plan.'],
+        ['heart', 'Pick your warm-up', 'Quick (about 5 min), Standard (10) or Full (15 to 20) with your sport’s injury-prevention routine, plus a warm-up-only option before practice or a game.'],
+        ['video', 'More from the camera', 'A more accurate pose model, 3D angles, heel and wrist detail, bar speed from the plate, two phones at once, and “not measured” instead of a guess.'],
+        ['sparkle', 'Better recording', 'Countdown, auto-stop, hands-free start, frame-rate choice, your last setup as an outline, auto-trim, coaches filming the whole team, and rep-by-rep compare.'],
+      ],
+    },
     {
       version: '1.1.0',
       date: '2026-11-08',

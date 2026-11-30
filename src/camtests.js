@@ -349,7 +349,21 @@
     };
   }
 
-  const SCORERS = { ankle, aslr, shoulderflex, 'overhead-squat': overheadSquat, 'step-down': stepDown, balance, landing };
+  // Baseball and softball camera tests (idea 25). Experimental: no published phone-camera norms yet.
+  const CP = () => (node ? require('./camera-plus.js') : root.CameraPlus);
+  const THROW = { hipShoulder: 'hipSep', stride: 'strideCam', throwSpeed: 'mbSpeed' };
+  function throwTest(kind) {
+    return (frames, { aspect, heightCm }) => {
+      const r = CP()[kind](frames, aspect, heightCm);
+      if (r.value == null) return fail(r.error || 'Couldn’t measure this clip. Film again with your whole body in view.');
+      const notes = ['Experimental: compare with your own earlier tests, not with lab numbers.'];
+      if (kind === 'stride') return { value: r.cm != null ? +(r.cm / 100).toFixed(2) : null, pct: r.value, unit: r.cm != null ? 'm' : '% of height', display: r.cm != null ? `${(r.cm / 100).toFixed(2)} m (${r.value}% of height)` : `${r.value}% of height`, testId: THROW[kind], notes: r.cm == null ? [...notes, 'Add your height in your profile to see metres.'] : notes, experimental: true };
+      if (kind === 'throwSpeed') return { value: r.value, unit: 'm/s', display: `${r.value} m/s (${r.mph} mph)`, testId: THROW[kind], notes, experimental: true };
+      return { value: r.value, unit: '°', testId: THROW[kind], notes, experimental: true };
+    };
+  }
+  for (const [id, t] of Object.entries(CP().TESTS)) TESTS[id] = { label: t.label, kind: 'throw', view: t.view, bilateral: false, unit: t.unit, norm: { text: t.norm }, film: t.film, refs: t.refs, experimental: true };
+  const SCORERS = { ankle, aslr, shoulderflex, 'overhead-squat': overheadSquat, 'step-down': stepDown, balance, landing, hipShoulder: throwTest('hipShoulder'), stride: throwTest('stride'), throwSpeed: throwTest('throwSpeed') };
 
   function score(id, frames, opts = {}) {
     const fn = SCORERS[id];

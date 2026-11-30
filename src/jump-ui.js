@@ -26,7 +26,7 @@
   function jumpCard(a, { span = 'span-6' } = {}) {
     const row = (label, m, fmt) => (m ? `<li><span>${label}</span><span><strong>${fmt(m.value)}</strong> <span class="muted small">${esc(ctx.relDate(m.date))}${m.source === 'camera' ? ' · 📹' : ''}</span></span></li>` : '');
     const rows = [row('Jump height (CMJ)', latest(a, 'cmj'), cm), row('Reactive strength (RSI)', latest(a, 'rsi'), (v) => v.toFixed(2)), row('Single-leg jump, left', latest(a, 'cmj_l'), cm), row('Single-leg jump, right', latest(a, 'cmj_r'), cm)].join('');
-    return `<section class="card ${span} jump-card"><div class="card-head"><h3>🦘 Jump testing</h3><button class="btn btn-sm btn-primary" data-jump="open" data-athlete="${a.id}">📹 Test with camera</button></div>
+    return `<section class="card ${span} jump-card"><div class="card-head"><h3>🦘 Jump testing${root.Trust ? root.Trust.chip('measured') : ''}</h3><button class="btn btn-sm btn-primary" data-jump="open" data-athlete="${a.id}">📹 Test with camera</button></div>
       ${rows ? `<ul class="pf-vbt">${rows}</ul>${agreementHTML(a)}` : `<p class="muted" style="margin:0">Film a jump on any phone and get jump height and reactive strength from the flight time, the same way jump mats work. No force plate needed.</p>`}
     </section>`;
   }

@@ -299,7 +299,8 @@
   function checkupsTab(a) {
     const mob = root.MobilityUI ? root.MobilityUI.card(a) : '';
     const blue = root.MobilityUI && root.MobilityUI.blueprintCard ? root.MobilityUI.blueprintCard(a) : '';
-    return `${reportCard(a)}${healthCard(a)}${mob}${blue}${yearbookCard(a)}`;
+    const thr = root.MobilityUI && root.MobilityUI.throwCard ? root.MobilityUI.throwCard(a) : '';
+    return `${reportCard(a)}${healthCard(a)}${mob}${thr}${blue}${yearbookCard(a)}`;
   }
 
   // Compact card for Home / Progress / a coach's athlete page.

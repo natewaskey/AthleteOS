@@ -395,6 +395,7 @@
     if (unit === 'minutes') return `${Math.round(v)} min`;
     if (unit === 'dist') return imperial() ? `${(v / 0.3048).toFixed(1)} ft` : `${(+v).toFixed(1)} m`;
     if (unit === 'deg') return `${Math.round(v)}°`;
+    if (unit === 'ms') return `${(+v).toFixed(1)} m/s`;
     if (unit === '%') return `${Math.round(v)}%`;
     return `${Math.round(v)} ${unit}`;
   }

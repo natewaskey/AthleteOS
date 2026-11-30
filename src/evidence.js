@@ -191,6 +191,11 @@
     'camera.reliability': { area: 'camera', label: 'Real change vs test noise (MDC)', grade: 'B', refs: [R('hopkins2000', 'Typical error and the minimal detectable change separate real change from test-to-test noise.')] },
     'camera.agreement': { area: 'camera', label: 'Agreement with a reference device', grade: 'B', refs: [R('blandAltman1986', 'Bias and 95% limits of agreement are the standard way to compare a new measure with a reference.')] },
     'camera.landing': { area: 'camera', label: 'Landing screen (LESS)', grade: 'B', refs: [R('padua2009', 'The Landing Error Scoring System is valid and reliable against 3D motion capture.')] },
+    'camera.world3d': { area: 'camera', label: '3D joint angles from world points', grade: 'C', refs: [R('bazarevsky2020', 'BlazePose also estimates each point in 3D (metres around the hips), so angles hold up better when the camera is a little off to the side.')] },
+    'camera.coverage': { area: 'camera', label: '"Not measured" when the joint is hidden', grade: 'P', refs: [R('bazarevsky2020', 'Tracking is least accurate for hidden or blurred joints, so Motiq skips a check instead of guessing.')] },
+    'camera.barTrack': { area: 'camera', label: 'Bar speed from tracking the plate', grade: 'C', refs: [R('weakley2021', 'Video and optical systems can measure bar speed; agreement depends on frame rate and calibration (review).'), R('gonzalez2010', 'Mean concentric velocity is closely related to %1RM.')] },
+    'camera.twoPhone': { area: 'camera', label: 'Two phones filming at once', grade: 'P', refs: [R('bazarevsky2020', 'Each phone sees what the other hides; points are combined, weighted by how clearly each phone saw them.')] },
+    'camera.baseball': { area: 'camera', label: 'Baseball camera tests (experimental)', grade: 'C', refs: [R('welch1995', 'Stride and hip-shoulder separation are standard swing and throw measures in lab studies.'), R('aguinaldo2007', 'Trunk rotation timing changes shoulder load in pitchers.')] },
   };
 
   // ---------- user-facing number claims ----------

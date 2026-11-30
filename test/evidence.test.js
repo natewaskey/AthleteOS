@@ -37,3 +37,14 @@ test('every research-style number claim users read is registered with a source',
   const missing = Claims.scan().filter((x) => !x.claim);
   assert.deepEqual(missing.map((x) => `${x.file}:${x.line} ${x.text}`), []);
 });
+
+test('landing page science numbers match the library', () => {
+  const fs = require('node:fs');
+  const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'welcome.html'), 'utf8');
+  const num = (k) => Number((html.match(new RegExp(`data-sci-count="${k}">(\\d+)<`)) || [])[1]);
+  const S = require('../src/sources.js');
+  const E = require('../src/evidence.js');
+  assert.strictEqual(num('sources'), Object.keys(S.SOURCES).length, 'sources');
+  assert.strictEqual(num('exercises'), E.coverage().total, 'exercises');
+  assert.strictEqual(num('rules'), Object.keys(E.RULES).length, 'rules');
+});
