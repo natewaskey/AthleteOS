@@ -75,7 +75,7 @@
     };
     let brand = { color: '', logo: '' };
     const display = () => get(DISPLAY_KEY, 'dark');
-    const accent = () => get(ACCENT_KEY, 'auto'); // auto = team color if there is one, else orange
+    const accent = () => get(ACCENT_KEY, 'auto'); // auto = team color if there is one, else Motiq aurora
     const isDark = () => {
       const d = document.documentElement.dataset.theme;
       if (d === 'dark') return true;
@@ -99,13 +99,18 @@
         const pick = ACCENTS.find((x) => x.id === a);
         if (pick && pick.id !== 'aurora') color = dark ? pick.dark : pick.light;
       }
+      // The accent also tints the second gradient stop and the background glow, so a new color is easy to see
+      // everywhere (buttons, highlights, the aurora behind the cards), not just on a few links.
+      const TINTED = ['--accent', '--accent-ink', '--accent-2', '--aurora-1', '--aurora-3'];
       if (color) {
+        const rgba = (hex, a) => `rgba(${hexRgb(hex).join(', ')}, ${a})`;
         el.style.setProperty('--accent', color);
         el.style.setProperty('--accent-ink', inkFor(color));
-      } else {
-        el.style.removeProperty('--accent');
-        el.style.removeProperty('--accent-ink');
-      }
+        el.style.setProperty('--accent-2', mix(color, dark ? '#ffffff' : '#000000', 0.28));
+        const flat = d === 'black' || d === 'contrast';
+        el.style.setProperty('--aurora-1', flat ? 'transparent' : rgba(color, dark ? 0.26 : 0.2));
+        el.style.setProperty('--aurora-3', flat ? 'transparent' : rgba(color, dark ? 0.16 : 0.12));
+      } else TINTED.forEach((v) => el.style.removeProperty(v));
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', dark ? (d === 'black' || d === 'contrast' ? '#000000' : '#070a12') : '#eef1f8');
       // Team logo next to the app name.
@@ -144,7 +149,7 @@
       const sw = [];
       if (brand.color) sw.push({ id: 'auto', label: 'Team color', color: brand.color });
       for (const x of ACCENTS) sw.push({ id: x.id, label: x.label, color: isDark() ? x.dark : x.light });
-      const current = a === 'team' ? 'auto' : a === 'auto' && !brand.color ? 'orange' : a;
+      const current = a === 'team' ? 'auto' : a === 'auto' && !brand.color ? 'aurora' : a;
       return `<label>Display <select name="theme">${DISPLAYS.map((x) => `<option value="${x.id}" ${x.id === d ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
         <fieldset class="accent-pick" style="grid-column:1/-1"><legend>Accent color</legend>
           ${sw.map((x) => `<label class="swatch" title="${esc(x.label)}"><input type="radio" name="accent" value="${x.id}" ${x.id === current ? 'checked' : ''}/><i style="background:${x.color}"></i><span>${esc(x.label)}</span></label>`).join('')}

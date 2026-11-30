@@ -3572,3 +3572,11 @@ li.not-measured .main > strong { opacity: .75; }
 .cc-count.pop { animation: cc-pop .9s ease-out; }
 @keyframes cc-pop { from { transform: scale(1.25); opacity: .4; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cc-count.pop { animation: none; } }
+
+/* Motiq 1.2.1: links from the sign-in screen to the landing page and its full demo */
+.auth-tour { margin: 1.2rem 0 0; }
+.auth-tour a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.auth-tour a:hover { text-decoration: underline; }
+
+/* Evidence grades: C ("Emerging") is not a warning, so it stays cool; amber is only for real flags. */
+.ev-C { color: var(--info); }

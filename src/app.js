@@ -2328,6 +2328,13 @@
 
   document.addEventListener('change', (e) => {
     const t = e.target;
+    // Look and feel apply the moment you pick them (they used to wait for Save, so it looked like nothing happened).
+    if (window.Theme && t.form && t.form.id === 'profile-form' && (t.name === 'accent' || t.name === 'theme')) {
+      if (t.name === 'accent') window.Theme.setAccent(t.value);
+      else window.Theme.setDisplay(t.value);
+      toast(t.name === 'accent' ? 'Accent color changed' : 'Display changed');
+      return;
+    }
     if (t.dataset && t.dataset.groupsFor) {
       const a = athleteById(t.dataset.groupsFor);
       if (a) {

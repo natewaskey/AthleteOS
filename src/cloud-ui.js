@@ -178,6 +178,7 @@
           <li><span class="auth-dot">🎯</span><div><strong>Form checker</strong><small>Rep-by-rep feedback from a quick video.</small></div></li>
           <li><span class="auth-dot">👥</span><div><strong>Built for teams</strong><small>Coaches prescribe, athletes train, everything syncs.</small></div></li>
         </ul>
+        <p class="auth-tour small"><a href="welcome.html#demo">▶ Watch the full demo</a> · <a href="welcome.html">See everything Motiq does</a></p>
       </section>
       <section class="auth-panel card">
         <h2 class="auth-panel-title">${authView === 'up' ? 'Create your account' : 'Welcome back'}</h2>

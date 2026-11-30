@@ -24,7 +24,7 @@ This is a checklist, not legal advice. Have a lawyer review the privacy policy a
 
 1. Supabase › SQL editor: run `supabase/schema.sql` again (safe to re-run). It adds account deletion, schools, plans, beta and feedback tables.
 2. Test delete on a throwaway account.
-3. Google Cloud console › OAuth consent screen: add the privacy policy and terms links (`https://natewaskey.github.io/AthleteOS/privacy.html` and `/terms.html`, or your domain).
+3. Google Cloud console › OAuth consent screen: add the privacy policy and terms links (`https://getmotiq.app/privacy.html` and `https://getmotiq.app/terms.html`).
 
 ## Protecting the idea (summary)
 

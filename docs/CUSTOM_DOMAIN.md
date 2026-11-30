@@ -1,19 +1,18 @@
-# Your own address for Motiq (optional)
+# Motiq's address: getmotiq.app
 
-Today the app lives at `https://natewaskey.github.io/AthleteOS/`. That link is permanent as long as the
-repo keeps its name, GitHub Pages stays on, and the repo stays public (a private repo needs GitHub Pro
-to keep Pages). A custom domain such as `motiq.ai` is only needed for a branded address.
+Motiq lives at **https://getmotiq.app/**. The domain is registered with Cloudflare, its DNS records are
+set to **DNS only** (grey cloud) and point at GitHub Pages, and the repo's `CNAME` file holds `getmotiq.app`.
+The old address `https://natewaskey.github.io/AthleteOS/` redirects to it automatically.
 
-The app already works on any address: links, sign-in redirects, the 404 page and the home-screen app
-all use whatever address the app is opened from.
+- `https://getmotiq.app/` shows the landing page (with the full demo) to first-time visitors, and opens
+  the app for anyone who has used it on that device, installed it, or follows a sign-in or invite link.
+- `https://getmotiq.app/?start` always opens the app (the landing page's buttons use it).
+- `https://getmotiq.app/welcome.html` is the landing page itself.
 
-## 1. Buy the domain (about $10 to $15 a year)
+The app works on any address: links, sign-in redirects, the 404 page and the home-screen app all use
+whatever address the app is opened from.
 
-Any registrar works. Cloudflare Registrar and Namecheap are simple and cheap.
-
-## 2. Point it at GitHub Pages
-
-In the domain's DNS settings add:
+## DNS records (Cloudflare, DNS only)
 
 | Type | Name | Value |
 |---|---|---|
@@ -23,24 +22,30 @@ In the domain's DNS settings add:
 | A | `@` | `185.199.111.153` |
 | CNAME | `www` | `natewaskey.github.io` |
 
-(On Cloudflare, set these records to **DNS only**, the grey cloud, until GitHub has issued the certificate.)
+Then **GitHub → repo Settings → Pages → Custom domain** shows `getmotiq.app` with a green check. When the
+certificate is ready, tick **Enforce HTTPS** (it can take up to an hour or two after DNS is set). If the
+box is greyed out, remove the domain, Save, add it back, Save, and wait again.
 
-Then in the repo: **Settings → Pages → Custom domain**, type the domain, **Save**. GitHub adds a
-`CNAME` file to the branch. When the check turns green, tick **Enforce HTTPS** (it can take up to an hour).
+## Sign-in on the new address
 
-## 3. Tell sign-in about the new address
+- **Supabase → Authentication → URL Configuration** (project `rpvwbmuwchhihosryhjn`):
+  - **Site URL**: `https://getmotiq.app/`
+  - **Redirect URLs**: add `https://getmotiq.app/**` and `https://www.getmotiq.app/**`. Keep
+    `https://natewaskey.github.io/AthleteOS/**` for a while so old links and installed apps still work.
+- **Google Cloud console → APIs & Services → Credentials → your OAuth 2.0 Client ID**:
+  - **Authorized JavaScript origins**: add `https://getmotiq.app` and `https://www.getmotiq.app`
+    (no trailing slash). Keep `https://natewaskey.github.io`.
+  - **Authorized redirect URIs**: no change (it is the Supabase callback,
+    `https://rpvwbmuwchhihosryhjn.supabase.co/auth/v1/callback`).
+- **Google Cloud console → OAuth consent screen → Branding**: set the home page, privacy policy and terms
+  links to `https://getmotiq.app/welcome.html`, `/privacy.html` and `/terms.html`, and add `getmotiq.app`
+  under **Authorized domains**.
+- **Supabase → Edge Functions → Secrets**: if `APP_URL` is set, change it to `https://getmotiq.app/`.
 
-- **Supabase → Authentication → URL Configuration**: set **Site URL** to `https://yourdomain/` and add
-  `https://yourdomain/` under **Redirect URLs**. Keep the github.io address in the list too, so old
-  links and installed apps still work while people move over.
-- **Google Cloud console → APIs & Services → Credentials → your OAuth client**: add
-  `https://yourdomain` under **Authorized JavaScript origins**. The redirect URI (the Supabase
-  callback) doesn't change.
-
-## 4. Moving people over
+## Moving people over
 
 - Anyone signed in just signs in again at the new address; their data comes down from the cloud.
 - Data kept only on a device (people who chose "Continue without an account") stays with the old
-  address. Ask them to export it (Settings → Advanced → Export) and import it at the new address,
-  or to sign in first.
+  address, because browsers keep each address's data separately. Ask them to export it
+  (Settings → Advanced → Export) and import it at the new address, or to sign in first.
 - People who added the old address to their home screen should add the new one and delete the old icon.
