@@ -6,10 +6,20 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.2.0';
+  const VERSION = '1.2.1';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.2.1',
+      date: '2026-11-30',
+      title: 'Fixes and a new home',
+      items: [
+        ['sparkle', 'Colors change right away', 'Accent color and display now apply the moment you pick them, and the accent shows across buttons and the background.'],
+        ['shield', 'Fairer research grades', 'Bench press, pull-ups, rows and presses are now graded Strong for building strength, and hip thrusts Moderate.'],
+        ['target', 'Motiq has moved', 'Motiq now lives at getmotiq.app, with the full demo on the front page.'],
+      ],
+    },
     {
       version: '1.2.0',
       date: '2026-11-30',
