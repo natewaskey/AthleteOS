@@ -3534,3 +3534,5 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); box-sha
 .good-text { color: var(--good); } .warn-text { color: var(--warn); }
 .needs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; margin-top: .7rem; }
 .needs-grid p { margin: .2rem 0 0; font-size: .9rem; }
+.warmup-pick { margin-bottom: 1rem; }
+.warmup-pick .segmented button[disabled] { opacity: .4; cursor: not-allowed; }

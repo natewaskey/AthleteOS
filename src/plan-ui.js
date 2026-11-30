@@ -120,11 +120,18 @@
     </li>`;
   }
 
+  // Warm-up only, before practice or a game (idea 16).
+  function warmupOnlyRow() {
+    const W = root.Warmup;
+    if (!W) return '';
+    return `<div class="row warmup-only" style="gap:.4rem;flex-wrap:wrap;margin-top:.6rem;align-items:center"><span class="small muted">Warm-up only, before practice or a game:</span>${W.ORDER.map((k) => `<button type="button" class="btn btn-sm btn-ghost" data-plan-action="warmup-only" data-len="${k}">${W.LENGTHS[k].label}</button>`).join('')}</div>`;
+  }
+
   // Card on the athlete's Today screen.
   function todayCard(athlete) {
     const due = dueNow(athlete.id);
     const next = athleteAssignments(athlete.id).find((a) => a.status === 'assigned' && a.date > today());
-    if (!due.length && !next) return '';
+    if (!due.length && !next) return root.Warmup ? `<section class="card span-12 plan-today"><div class="card-head"><h3>Warm-up</h3></div>${warmupOnlyRow()}</section>` : '';
     return `<section class="card span-12 plan-today">
       <div class="card-head"><h3>Today’s training</h3><button class="btn btn-sm btn-ghost" data-tab-link="plan">Full plan</button></div>
       ${
@@ -143,6 +150,7 @@
               .join('')
           : `<p class="muted" style="margin:0">Nothing scheduled today. Next up: <strong>${esc(next.plan.name)}</strong> ${esc(ctx.relDate(next.date).toLowerCase())}.</p>`
       }
+      ${warmupOnlyRow()}
     </section>`;
   }
 
@@ -565,6 +573,7 @@
           ? `<div class="card result-card"><div class="row"><strong>✓ Completed ${esc(ctx.relTime(a.result.completedAt))}</strong><div class="spacer"></div><span class="muted">${a.result.duration} min${C.estimateMinutes(a.plan) ? ` (planned ${C.estimateMinutes(a.plan)})` : ''} · RPE ${a.result.rpe}${a.result.feel && root.Feedback ? ` · ${esc(root.Feedback.FEELS[a.result.feel].toLowerCase())}` : ''} · load ${a.result.duration * a.result.rpe} AU</span></div>${a.result.note ? `<p style="margin:.4rem 0 0">“${esc(a.result.note)}”</p>` : ''}</div>`
           : ''
       }
+      ${doing ? warmupPicker(a, athlete) : ''}
       <div class="session">${a.plan.blocks
         .map(
           (b) => `<section class="card session-block">
@@ -587,6 +596,25 @@
             </form></section>`
           : ''
       }`;
+  }
+
+  // Warm-up length picker (ideas 13-15): Quick, Standard or Full, with the coach's minimum and the weekly prevention target.
+  function warmupPicker(a, athlete) {
+    const W = root.Warmup;
+    if (!W || !a.plan.blocks.some((b) => b.type === 'warmup')) return '';
+    const pol = ctx.state().policy || {};
+    const ath = athlete || ctx.me();
+    const cur = a.warmupLength || 'standard';
+    const minIdx = W.ORDER.indexOf(pol.warmupMin || 'quick');
+    const wk = W.weekPrevention(ath, today(), pol);
+    const info = a.warmupInfo || {};
+    const wb = a.plan.blocks.find((b) => b.type === 'warmup');
+    return `<section class="card warmup-pick" aria-label="Warm-up length">
+      <div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center"><strong>Warm-up</strong><span class="muted small">${W.minutes(wb)} min · ${wb.items.length} exercises</span><div class="spacer"></div>
+        <div class="segmented small-seg" role="group" aria-label="Warm-up length">${W.ORDER.map((k, i) => `<button type="button" data-plan-action="warmup-len" data-id="${a.id}" data-len="${k}" aria-pressed="${cur === k}" ${i < minIdx ? 'disabled title="Your coach set a longer minimum"' : ''}>${W.LENGTHS[k].label}</button>`).join('')}</div></div>
+      <p class="small muted" style="margin:.4rem 0 0">${esc(W.LENGTHS[cur].desc)}${info.dropped && info.dropped.length ? ` Left out today: ${esc(info.dropped.join(', '))}.` : ''}${cur === 'quick' && pol.lockPrevention !== false ? ' Your injury-prevention exercises stay in.' : ''}</p>
+      ${wk.target ? `<p class="small" style="margin:.3rem 0 0">Full prevention warm-ups this week: <strong>${wk.done} of ${wk.target}</strong>${wk.done < wk.target ? ' <button type="button" class="link-btn" data-sci="science" data-keys="warmup.preventionDose,warmup.length">why it matters</button>' : ' ✓'}</p>` : ''}
+    </section>`;
   }
 
   function sessionItem(a, b, i, athlete, doing, n, flagCtx = {}) {
@@ -932,6 +960,38 @@
         if (el.dataset.then === 'assign') openAssign({ templateId: plan.id });
         return;
       }
+      case 'warmup-len': {
+        const a = assignments().find((x) => x.id === el.dataset.id);
+        const W = root.Warmup;
+        if (!a || !W) return;
+        const ath = ctx.athleteById(a.athleteId) || ctx.me();
+        const pol = ctx.state().policy || {};
+        const len = W.effective(el.dataset.len, pol);
+        if (len !== el.dataset.len) ctx.toast(`Your coach set the shortest warm-up to ${W.LENGTHS[len].label}`);
+        const wb = a.plan.blocks.find((b) => b.type === 'warmup');
+        if (!a.warmupOriginal && wb) a.warmupOriginal = JSON.parse(JSON.stringify(wb));
+        const r = W.apply(a.plan, len, { sport: ath.sport, position: ath.position, lockPrevention: pol.lockPrevention !== false, original: a.warmupOriginal });
+        a.plan = r.plan;
+        a.warmupLength = len;
+        a.warmupInfo = { dropped: r.dropped, added: r.added, prevention: r.prevention };
+        if (ath && ctx.role() === 'athlete') ath.warmupPref = len;
+        ctx.save();
+        const y = window.scrollY;
+        ctx.render();
+        window.scrollTo(0, y);
+        return;
+      }
+      case 'warmup-only': {
+        const W = root.Warmup;
+        const ath = ctx.me();
+        if (!W || !ath) return;
+        const len = W.effective(el.dataset.len || ath.warmupPref || 'standard', ctx.state().policy);
+        const plan = W.standalone(ath.sport, len, { position: ath.position });
+        const a = C.normalizeAssignment({ athleteId: ath.id, date: today(), plan, assignedBy: 'athlete', warmupLength: len, warmupOnly: true, warmupInfo: { dropped: [], added: [], prevention: len === 'full' } });
+        ctx.state().assignments.push(a);
+        ctx.save();
+        return ctx.go('plan', 'a:' + a.id);
+      }
       case 'toggle-set': {
         const a = assignments().find((x) => x.id === el.dataset.assign);
         if (!a) return;
@@ -1058,6 +1118,11 @@
     if (ctx.onWorkoutLogged) ctx.onWorkoutLogged(ctx.me(), w);
     a.status = 'completed';
     a.result = { ...res, completedAt: Date.now(), workoutId: w.id };
+    // Warm-up log for the weekly prevention target (warmup.js).
+    if (a.plan.blocks.some((b) => b.type === 'warmup')) {
+      const me = ctx.me();
+      me.warmupLog = (me.warmupLog || []).concat({ date: today(), length: a.warmupLength || 'standard', prevention: !!(a.warmupInfo ? a.warmupInfo.prevention : a.warmupLength === 'full') }).slice(-1000);
+    }
     ctx.save();
     stopRest();
     if (root.Motion) root.Motion.haptic('done');

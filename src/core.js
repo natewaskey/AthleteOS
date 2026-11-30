@@ -1284,6 +1284,11 @@
       ...(Array.isArray(input.fitted) && input.fitted.length ? { fitted: input.fitted.map(String).slice(0, 12) } : {}),
       ...(input.tapered ? { tapered: true } : {}),
       ...(input.recoveryDay ? { recoveryDay: true } : {}),
+      // Warm-up length picked for this session (warmup.js) and the warm-up as first built, so switching is lossless.
+      ...(WARMUP_LENGTHS.includes(input.warmupLength) ? { warmupLength: input.warmupLength } : {}),
+      ...(input.warmupOriginal && typeof input.warmupOriginal === 'object' && Array.isArray(input.warmupOriginal.items) ? { warmupOriginal: normalizePlanBlock(input.warmupOriginal) } : {}),
+      ...(input.warmupInfo && typeof input.warmupInfo === 'object' ? { warmupInfo: { dropped: (input.warmupInfo.dropped || []).map(String).slice(0, 20), added: (input.warmupInfo.added || []).map(String).slice(0, 30), prevention: !!input.warmupInfo.prevention } } : {}),
+      ...(input.warmupOnly ? { warmupOnly: true } : {}),
     };
   }
 

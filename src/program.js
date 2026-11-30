@@ -1275,6 +1275,8 @@
       avoid.length || restrictions.length ? 'Exercises that stress your limitations were left out.' : '',
       youth || exp === 'beginner' ? `Jumps stay under ${lim.jumpsPerSession} contacts a session and sprints under ${lim.sprintPerSession} m, with easier versions of advanced lifts.` : '',
       pos ? pos.note : '',
+      PH && PH.phase !== 'in' ? `${PH.label}: ${PH.note}` : '',
+      ...(Array.isArray(sig.notes) ? sig.notes : []),
       fv === 'force' ? 'Your jump force-velocity profile shows a force deficit, so main lifts are heavier (fewer reps, higher loads).' : '',
       fv === 'velocity' ? 'Your jump force-velocity profile shows a velocity deficit, so there’s extra fast, light work and main lifts are moved for speed.' : '',
     ].filter(Boolean).join(' ');
