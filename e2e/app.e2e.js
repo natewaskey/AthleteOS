@@ -27,7 +27,7 @@ async function fresh({ offlineCloud = true, viewport = { width: 1280, height: 86
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (offlineCloud) await page.route(/supabase\.co|fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.goto(base);
+  await page.goto(base + '?start');
   await page.waitForFunction(() => window.__booted === true || document.querySelector('#view').textContent.length > 0);
   // First-visit tips cover buttons; mark them all seen so clicks land.
   await page.evaluate(() => window.Tours && localStorage.setItem('athleteos:tours', JSON.stringify(Object.fromEntries(Object.keys(window.Tours.TOURS).map((k) => [k, 1])))));
@@ -264,7 +264,7 @@ test('the app still opens offline after the first visit', async () => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route(/supabase\.co|fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.goto(base);
+  await page.goto(base + '?start');
   await page.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.ready);
   await page.reload();
   await page.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.ready);

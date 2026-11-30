@@ -10,7 +10,7 @@
 // Secrets (Edge Functions -> Secrets):
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 //   STRIPE_PRICE_PLUS_MONTH, STRIPE_PRICE_TEAM_MONTH, STRIPE_PRICE_TEAM_SEASON, STRIPE_PRICE_SCHOOL_YEAR (Stripe price ids)
-//   APP_URL: where Stripe sends people back, e.g. https://natewaskey.github.io/AthleteOS/
+//   APP_URL: where Stripe sends people back, e.g. https://getmotiq.app/
 // Then set app_config.billing_enabled = true in the SQL editor to start enforcing plans.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import Stripe from 'npm:stripe@16.12.0';

@@ -14,7 +14,7 @@ Supabase dashboard. Nothing here needs a terminal.
 1. **Authentication → Sign In / Providers → Email**: leave Email on.
    - For quick testing you can turn **Confirm email** off. Leave it on for real athletes.
 2. **Authentication → URL Configuration**: set **Site URL** to the address the app is served from
-   (for example `https://yourname.github.io/AthleteOS/`) and add the same address under
+   (for Motiq: `https://getmotiq.app/`) and add the same address under
    **Redirect URLs**. Confirmation and password-reset emails open this address.
 
 ## 3. Claude for the whole team (5 minutes, optional)

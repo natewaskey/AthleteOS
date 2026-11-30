@@ -27,7 +27,7 @@ In Supabase, open **SQL Editor**, paste all of `supabase/schema.sql` and press *
 
    This uploads `supabase/functions/wearables/index.ts` and `map.mjs` together.
 3. In the dashboard, go to **Edge Functions › wearables › Details** and check that **Verify JWT** is OFF. Brand sign-in pages and webhooks call it without a Supabase login, so the function checks the caller itself.
-4. Go to **Edge Functions › Secrets** and add `APP_URL` = `https://natewaskey.github.io/AthleteOS/` (or your custom domain). This is where athletes land after signing in to a brand.
+4. Go to **Edge Functions › Secrets** and add `APP_URL` = `https://getmotiq.app/` (or your custom domain). This is where athletes land after signing in to a brand.
 
 To deploy from the dashboard editor instead, create a function named `wearables` with two files: `index.ts` and `map.mjs`, copied from `supabase/functions/wearables/`.
 

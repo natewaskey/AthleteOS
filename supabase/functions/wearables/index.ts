@@ -12,7 +12,7 @@
 // Secrets (Edge Functions -> Secrets), only for the brands you use:
 //   WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET          GARMIN_CLIENT_ID, GARMIN_CLIENT_SECRET, GARMIN_WEBHOOK_KEY
 //   OURA_CLIENT_ID, OURA_CLIENT_SECRET, OURA_WEBHOOK_TOKEN     POLAR_CLIENT_ID, POLAR_CLIENT_SECRET, POLAR_WEBHOOK_SECRET
-//   APP_URL (optional): where to send athletes back, e.g. https://natewaskey.github.io/AthleteOS/
+//   APP_URL (optional): where to send athletes back, e.g. https://getmotiq.app/
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { PROVIDERS, mapWhoop, mapOura, mapPolar, mapGarmin, splitGarminPush } from './map.mjs';
