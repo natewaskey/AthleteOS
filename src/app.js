@@ -1755,6 +1755,7 @@
         <option value="imperial" ${units() === 'imperial' ? 'selected' : ''}>Imperial (mi, lb, ft, yd)</option>
         <option value="metric" ${units() === 'metric' ? 'selected' : ''}>Metric (km, kg, m)</option></select></label>
       ${window.Theme ? window.Theme.fields(esc) : ''}
+      ${window.Voice ? (window.Voice.setPolicy(state.policy), window.Voice.settingsHTML(esc)) : ''}
     </div>`;
   }
 

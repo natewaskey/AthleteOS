@@ -219,6 +219,7 @@
             <button class="btn btn-primary" data-live-action="start" id="live-start">▶ Start camera</button>
             <button class="btn" data-live-action="flip" id="live-flip" hidden>🔄 Flip camera</button>
             <button class="btn btn-ghost" data-live-action="stop" id="live-stop" hidden>■ End set</button>
+            ${voiceControl()}
             <div class="spacer"></div><span class="muted small" id="live-status">${esc(E[ex].label)} · best filmed from the ${esc(E[ex].views.join(' or '))}</span>
           </div>
           <ol class="live-log small" id="live-log"></ol>
@@ -293,8 +294,17 @@
       }
     }
 
+    const voice = () => root.Voice || null;
+    function voiceControl() {
+      const V = voice();
+      if (!V) return '';
+      V.setPolicy(ctx.state().policy);
+      return V.control(ctx.esc);
+    }
+
     function handle(events) {
       for (const e of events) {
+        if (voice()) voice().handle(e);
         if (e.type === 'found' && (!run.engine.setup || run.engine.setup.ok)) setText('live-cue', 'Got you. Start your reps');
         if (e.type === 'setup') {
           run.setupOk = e.ok;
@@ -405,6 +415,7 @@
       if (v) v.srcObject = null;
       if (silent) return r;
       const sum = r.engine.summary();
+      if (voice() && sum.reps) voice().handle({ type: 'done', n: sum.reps });
       const el = byId('live-summary');
       ['live-start'].forEach((id) => byId(id) && (byId(id).hidden = false));
       ['live-stop', 'live-flip'].forEach((id) => byId(id) && (byId(id).hidden = true));
@@ -542,12 +553,14 @@
         ${stageHTML('Starting camera…')}
         <p class="small muted" style="text-align:center;margin:.5rem 0">${ctx.esc(ex.tips)}</p>
         <div class="row" style="justify-content:center;gap:.5rem">
+          ${voiceControl()}
           <button class="btn" data-live-set="flip">🔄 Flip</button>
           <button class="btn btn-primary" data-live-set="finish">✓ Finish set</button>
         </div>
         <ol class="live-log small" id="live-log"></ol>`;
       document.body.append(el);
       scope = el;
+      if (voice()) voice().unlock();
       run = { set: { onDone, title, stopAt } }; // carried into the camera run by start()
       start(exercise, 'user').then(() => {
         if (run) run.set = { onDone, title, stopAt };
@@ -566,6 +579,7 @@
       if (!r || !r.set || !r.engine) return closeSet();
       stop(true);
       const sum = r.engine.summary();
+      if (voice() && sum.reps) voice().handle({ type: 'done', n: sum.reps });
       closeSet();
       if (sum.reps < 2) return r.set.onDone({ ...sum, analysis: null });
       storeRunWithVideo(r, { athleteNote: `Live coach during ${r.set.title || 'a workout'}` }).then((an) => r.set.onDone({ ...sum, analysis: an }));
@@ -623,6 +637,7 @@
       if (!el) return;
       const exercise = (location.hash.split('/')[1] || 'squat');
       const act = el.dataset.liveAction;
+      if (act === 'start' && voice()) voice().unlock();
       if (act === 'start') return start(LIVE_EXERCISES.includes(exercise) ? exercise : 'squat');
       if (act === 'stop') return stop(false);
       if (act === 'flip') return start(run ? run.exercise : exercise, run && run.facing === 'user' ? 'environment' : 'user');

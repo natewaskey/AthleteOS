@@ -3599,3 +3599,9 @@ a.more-item { text-decoration: none; color: inherit; }
 .rel-table { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .25rem; }
 .rel-table li { display: flex; justify-content: space-between; gap: .5rem; font-size: .85rem; }
 .lib-tags { display: flex; gap: .3rem; margin: .1rem 0 .2rem; flex-wrap: wrap; }
+
+/* Live coach audio picker */
+.voice-pick { display: inline-flex; align-items: center; gap: .35rem; }
+.voice-pick select { padding: .3rem .5rem; font-size: .85rem; }
+.voice-settings { display: grid; gap: .5rem; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 12px; padding: .6rem .8rem; }
+.voice-settings .btn { justify-self: start; }

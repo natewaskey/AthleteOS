@@ -1540,6 +1540,9 @@
       warmupMin: WARMUP_LENGTHS.includes(r.warmupMin) ? r.warmupMin : 'quick',
       lockPrevention: r.lockPrevention !== false,
       preventionPerWeek: Math.max(0, Math.min(7, Math.round(Number(r.preventionPerWeek ?? 2)))),
+      // Live coach audio for the team: 'choice' (each athlete decides, off by default), 'count' (rep count on
+      // by default, athletes can change it) or 'off' (no audio for anyone on the team).
+      liveAudio: ['choice', 'count', 'off'].includes(r.liveAudio) ? r.liveAudio : 'choice',
     };
   }
 
