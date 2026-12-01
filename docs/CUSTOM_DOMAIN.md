@@ -4,8 +4,8 @@ Motiq lives at **https://getmotiq.app/**. The domain is registered with Cloudfla
 set to **DNS only** (grey cloud) and point at GitHub Pages, and the repo's `CNAME` file holds `getmotiq.app`.
 The old address `https://natewaskey.github.io/AthleteOS/` redirects to it automatically.
 
-- `https://getmotiq.app/` shows the landing page (with the full demo) to first-time visitors, and opens
-  the app for anyone who has used it on that device, installed it, or follows a sign-in or invite link.
+- `https://getmotiq.app/` always shows the landing page (with the full demo). Sign-in, password-reset
+  and invite links, links to a screen (`#route`), and the installed home-screen app open the app directly.
 - `https://getmotiq.app/?start` always opens the app (the landing page's buttons use it).
 - `https://getmotiq.app/welcome.html` is the landing page itself.
 
