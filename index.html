@@ -5,17 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#070a12" />
     <script>
-      // First visit to the site's front door (getmotiq.app): show the landing page with the full demo.
-      // Anyone who has used the app on this device, an installed home-screen app, a sign-in or invite link,
-      // or a link into a screen (#route) goes straight to the app. "?start" (the landing's buttons) opens the app.
+      // getmotiq.app always opens on the landing page (welcome.html, with the full demo). The app opens when:
+      //   - the landing's buttons send "?start" (remembered for this tab, so reloads stay in the app),
+      //   - a sign-in, password-reset or invite link brings a query or #hash, or a link points at a screen (#route),
+      //   - it runs as the installed home-screen app or the phone app.
       (function () {
         try {
-          var ls = window.localStorage, q = location.search, h = location.hash;
-          if (/[?&]start\b/.test(q)) { ls.setItem('motiq:app-opened', '1'); history.replaceState(null, '', location.pathname + h); return; }
-          if (q || h || ls.getItem('motiq:app-opened') || ls.getItem('athleteos:v1')) return;
-          for (var i = 0; i < ls.length; i++) if (/^sb-/.test(ls.key(i))) return;
+          var ss = window.sessionStorage, q = location.search, h = location.hash;
+          if (/[?&]start\b/.test(q)) { ss.setItem('motiq:in-app', '1'); history.replaceState(null, '', location.pathname + h); return; }
+          if (q || h || ss.getItem('motiq:in-app')) return;
           if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return;
-          if (window.navigator.standalone || /Capacitor|wv\)/.test(navigator.userAgent) || window.Capacitor) return;
+          if (window.navigator.standalone || window.Capacitor || /Capacitor/.test(navigator.userAgent)) return;
           location.replace('welcome.html');
         } catch (e) {}
       })();
