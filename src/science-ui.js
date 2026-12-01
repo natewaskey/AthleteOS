@@ -50,20 +50,47 @@
     return ev ? `<button type="button" class="ev-chip ev-${ev.grade}" data-sci="evidence" data-name="${esc(ev.name)}" title="Research: ${esc(ev.gradeInfo.label)}" aria-label="Research behind ${esc(ev.name)}">🔬 ${ev.grade}</button>` : '';
   }
 
+  // The athlete this screen is about (a coach looking at the team gets no sport-specific line).
+  const sportCtx = () => {
+    try {
+      const a = coach() ? null : ctx.me();
+      return a && a.sport ? { sport: a.sport, position: a.position, label: (root.Core && root.Core.SPORT_INFO[a.sport] ? root.Core.SPORT_INFO[a.sport].label : a.sport) } : null;
+    } catch {
+      return null;
+    }
+  };
+  const relChip = (r) => (r ? `<span class="rel-chip rel-${r.level}">${esc(r.label)}</span>` : '');
+  const youthChip = (ev) => (ev.youth ? '<span class="chip small" title="At least one study behind this included teenage athletes">Studied in teens</span>' : '');
+
+  function gradesRows(ev) {
+    const sc = sportCtx();
+    const rel = sc && root.Relevance ? root.Relevance.forSport(ev.name, sc.sport, sc.position) : null;
+    return `<div class="ev-grades">
+        <div class="ev-grade-row"><span class="ev-grade-k">Builds what it says</span>${gradeChip(ev.grade)}<span class="muted small">${esc(ev.quality)}</span></div>
+        ${ev.transfer ? `<div class="ev-grade-row"><span class="ev-grade-k">Carries over to sport</span>${gradeChip(ev.transfer.grade)}<span class="muted small">${esc(ev.transfer.note)}</span></div>` : ''}
+        ${rel ? `<div class="ev-grade-row"><span class="ev-grade-k">For ${esc(sc.label)}</span>${relChip(rel)}<span class="muted small">${esc(rel.why)}</span></div>` : ''}
+      </div>`;
+  }
+
   function evidenceBlock(name) {
     const ev = E.forExercise(name);
     if (!ev) return '';
-    return `<div class="ev-block"><div class="row" style="gap:.5rem;flex-wrap:wrap"><h3 style="margin:0">🔬 Research</h3>${gradeChip(ev.grade)}${reviewBadge(ev.id, ev.updated)}</div><p class="muted small" style="margin:.3rem 0">${esc(ev.quality)}${ev.family ? ` · evidence for ${esc(ev.family.toLowerCase())}` : ''}</p>${refsList(ev.refs)}</div>`;
+    return `<div class="ev-block"><div class="row" style="gap:.5rem;flex-wrap:wrap"><h3 style="margin:0">🔬 Research</h3>${reviewBadge(ev.id, ev.updated)}${youthChip(ev)}</div>${gradesRows(ev)}${ev.family ? `<p class="muted small" style="margin:.3rem 0">Evidence for ${esc(ev.family.toLowerCase())}</p>` : ''}${refsList(ev.refs)}</div>`;
   }
 
   function openEvidence(name) {
     const ev = E.forExercise(name);
     if (!ev) return;
+    const table = root.Relevance ? root.Relevance.table(ev.name) : [];
     return dlg(`<div class="eyebrow">Research</div><h2 id="app-dialog-title">${esc(ev.name)}</h2>
-      <div class="row" style="gap:.5rem;margin:.3rem 0 .8rem;flex-wrap:wrap">${gradeChip(ev.grade)}${reviewBadge(ev.id, ev.updated)}<span class="muted small">${esc(ev.quality)}</span></div>
+      <div class="row" style="gap:.5rem;margin:.3rem 0 .4rem;flex-wrap:wrap">${reviewBadge(ev.id, ev.updated)}${youthChip(ev)}</div>
+      ${gradesRows(ev)}
       ${ev.family ? `<p class="small muted">No study tested this exact exercise, so this is the evidence for its family: <strong>${esc(ev.family)}</strong>.</p>` : ''}
+      <h3 class="why-sub">What it builds</h3>
       ${refsList(ev.refs)}
-      <p class="hint">${esc(ev.gradeInfo.desc)}. Links open the paper on PubMed.</p>
+      ${ev.transfer && ev.transfer.refs.length ? `<h3 class="why-sub">Carryover to sport</h3>${refsList(ev.transfer.refs.map((r) => ({ ...r, finding: '' })))}` : ''}
+      ${table.length ? `<details class="ev-details"><summary>How much it matters, sport by sport</summary><ul class="rel-table">${table.map((t) => `<li><span>${esc(t.label)}</span>${relChip({ level: t.level, label: root.Relevance.LEVELS[t.level] })}</li>`).join('')}</ul></details>` : ''}
+      <p class="hint">How grades work: A = two or more meta-analyses, systematic reviews or position stands agree. B = at least one randomised trial, cohort or systematic review. C = reviews or lab studies with few trials. P = coaching practice. Only peer-reviewed research counts, every paper has a DOI or PubMed ID, and each one is checked automatically on every update. Links open the paper.</p>
       <div class="dialog-actions"><button type="button" class="btn btn-ghost" data-sci="library">Evidence library</button><button type="button" class="btn btn-primary" data-dlg-cancel>Got it</button></div>`);
   }
 
@@ -101,7 +128,7 @@
       <div class="row small" style="gap:.6rem;flex-wrap:wrap;margin:.3rem 0 .6rem">${['A', 'B', 'C', 'P'].map((g) => `${gradeChip(g)} <span class="muted">${cov[g]}</span>`).join(' ')}</div>
       <div class="segmented small-seg" role="tablist">${[['exercises', 'Exercises'], ['rules', 'Rules'], ['sources', 'Sources']].map(([k, l]) => `<button type="button" role="tab" data-sci="lib-tab" data-tab="${k}" aria-pressed="${libTab === k}">${l}</button>`).join('')}</div>
       <div data-lib-body>${body}</div>
-      <p class="hint">Summaries, not medical advice. Grades: A strong, B moderate, C emerging, P coaching practice (no trials on that exercise; said plainly instead of borrowing a citation).</p>
+      <p class="hint">Summaries, not medical advice. Each exercise has two grades: whether it builds what it says, and how well that carries over to sport. A = two or more meta-analyses, systematic reviews or position stands agree; B = at least one trial, cohort or systematic review; C = reviews or lab studies; P = coaching practice (said plainly instead of borrowing a citation).</p>
       <div class="dialog-actions">${coach() && root.ScienceReviewUI ? '<button type="button" class="btn btn-ghost" data-sci="review">Science review</button>' : ''}${root.ScienceReviewUI ? '<button type="button" class="btn btn-ghost" data-sci="our-science">How we check it</button>' : ''}<button type="button" class="btn btn-primary" data-dlg-cancel>Close</button></div>`;
   }
   function redrawLibrary() {
