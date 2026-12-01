@@ -619,3 +619,20 @@ begin
 end $$;
 revoke all on function public.join_waitlist(text, text, text, text, text, text) from public;
 grant execute on function public.join_waitlist(text, text, text, text, text, text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Motiq 1.3: Google Sheets live link (idea 15). A coach publishes a snapshot of the team's training
+-- data (no wellness, pain or body weight) under a long random token. The "sheet" edge function serves
+-- it as CSV for =IMPORTDATA(). Deleting the row (Turn off link in the app) revokes it at once.
+-- ---------------------------------------------------------------------------------------------
+create table if not exists public.sheet_links (
+  team_id uuid primary key references public.teams on delete cascade,
+  token text unique not null default encode(gen_random_bytes(24), 'hex'),
+  csv text not null default '' check (octet_length(csv) <= 5000000),
+  created_by uuid default auth.uid() references auth.users on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.sheet_links enable row level security;
+drop policy if exists sheet_links_coach on public.sheet_links;
+create policy sheet_links_coach on public.sheet_links for all
+  using (public.my_role(team_id) = 'coach') with check (public.my_role(team_id) = 'coach');

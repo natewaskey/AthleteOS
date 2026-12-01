@@ -1151,6 +1151,7 @@
 
           <section class="span-12">
             <div class="row" style="margin:.5rem 0 .75rem"><h2 style="margin:0">Roster</h2><div class="spacer"></div>
+              ${window.WorkbookUI ? '<button class="btn btn-sm" data-workbook="quick" title="Last 90 days, every athlete. More options in Reports.">⬇ Export to spreadsheet</button>' : ''}
               <button class="btn btn-sm" data-tab-link="settings">Manage roster</button></div>
             <div class="roster">${statuses.map(rosterCard).join('')}</div>
           </section>
@@ -1669,6 +1670,7 @@
       return;
     }
     if (window.TeamPlusUI) TeamPlusUI.syncLoad(); // practices and games count toward training load
+    if (window.WorkbookUI && role() === 'coach') WorkbookUI.autoRefresh(); // keeps a Google Sheets live link current
     const views = role() === 'coach' ? coachViews : athleteViews;
     const allowed = !!sectionOf(ui.tab) || HIDDEN_ROUTES.includes(ui.tab);
     if (!views[ui.tab] || !allowed) {
@@ -2798,6 +2800,7 @@
   if (window.BuilderPlusUI) BuilderPlusUI.init(shared);
   if (window.FormPlus) FormPlus.init(shared);
   if (window.TeamPlusUI) TeamPlusUI.init(shared);
+  if (window.WorkbookUI) WorkbookUI.init(shared);
   if (window.Legal) Legal.init(shared);
   if (window.Plans) Plans.init(shared);
   if (window.Beta) Beta.init(shared);
