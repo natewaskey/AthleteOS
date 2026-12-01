@@ -1592,6 +1592,10 @@
     const unread = isCoach ? C.unreadCount(state.messages, 'coach') : C.unreadCount(state.messages, 'athlete', a.id);
     const none = bare || state.mode == null;
     document.body.classList.toggle('no-nav', none);
+    // Exploring the demo team: say so on every screen, with a way out and back to the home page.
+    const demo = !none && !!(state.settings.legal && state.settings.legal.sample);
+    const bar = $('#demo-bar');
+    if (bar) bar.innerHTML = demo ? `<div class="demo-bar" role="status"><span>You’re exploring a <strong>demo team</strong> with made-up athletes.</span><span class="demo-bar-actions"><a class="btn btn-sm btn-ghost" href="welcome.html">Home page</a><button class="btn btn-sm btn-primary" data-action="leave-demo">Leave demo</button></span></div>` : '';
     if (none) {
       ['#role-bar', '#tabs', '#side-foot', '#side-search', '#bottombar', '#subnav'].forEach((sel) => ($(sel).innerHTML = ''));
       return;
@@ -1612,7 +1616,8 @@
     const pill = window.Shell ? Shell.syncPill() : '';
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
     $('#side-search').innerHTML = isMobile() ? '' : `<button class="side-search" data-action="open-search">${icon('search')}<span>Search</span><kbd>${mac ? '⌘' : 'Ctrl '}K</kbd></button>`;
-    $('#side-foot').innerHTML = isMobile() ? '' : `${logBtn}<div class="side-controls">${controls}</div>${pill}`;
+    const homeLink = `<a class="side-home" href="welcome.html">${icon('home')}<span>Motiq home page</span></a>`;
+    $('#side-foot').innerHTML = isMobile() ? '' : `${logBtn}<div class="side-controls">${controls}</div>${pill}${homeLink}`;
     // Phones keep the header to the essentials; the athlete/coach switch lives in the More sheet.
     $('#role-bar').innerHTML = isMobile() ? `${pill}<button class="icon-btn" data-action="open-search" aria-label="Search">${icon('search')}</button>${isCoach ? '' : `<button class="icon-btn primary" data-action="open-log" aria-label="Log workout">${icon('plus')}</button>`}` : '';
     // Bottom bar (phones): four sections + More
@@ -1633,7 +1638,7 @@
     $('#more-panel').innerHTML = `<div class="more-grip"></div>${isMobile() ? `<div class="more-controls">${controls}</div>` : ''}<div class="more-grid">${rest.map((x) => {
       const n = badgeFor(x, unread);
       return `<button class="more-item" data-tab="${x.routes[0]}" data-close-more>${icon(x.icon)}<span>${x.label}</span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
-    }).join('')}</div>`;
+    }).join('')}<a class="more-item" href="welcome.html">${icon('home')}<span>Home page</span></a></div>`;
   }
 
   function openMore(show) {
@@ -2290,6 +2295,19 @@
         Plan.reset();
         Programs.reset();
         toast('Demo team loaded. Try the Coach view too!');
+        return go(firstTab());
+      case 'leave-demo':
+        // Back to a clean, signed-out start: the demo data goes, nothing real is touched (a demo has no account).
+        state = C.emptyState();
+        save();
+        Media.clear().catch(() => {});
+        Form.clearCaches();
+        Plan.reset();
+        Programs.reset();
+        try {
+          localStorage.removeItem('athleteos:skip-login');
+        } catch {}
+        toast('Left the demo');
         return go(firstTab());
       case 'reset':
         if (!(await Dialogs.confirm('Erase all athletes, workouts, check-ins, messages and videos? This cannot be undone.', { title: 'Erase everything?', ok: 'Erase', danger: true }))) return;

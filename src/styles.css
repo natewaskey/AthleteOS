@@ -3580,3 +3580,11 @@ li.not-measured .main > strong { opacity: .75; }
 
 /* Evidence grades: C ("Emerging") is not a warning, so it stays cool; amber is only for real flags. */
 .ev-C { color: var(--info); }
+
+/* Demo team banner and the link back to the home page */
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .8rem; margin: .8rem clamp(.8rem, 3vw, 2rem) 0; padding: .55rem .6rem .55rem .9rem; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface-2); font-size: .88rem; }
+.demo-bar-actions { display: inline-flex; gap: .4rem; }
+.side-home { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; padding: .35rem .5rem; color: var(--muted); font-size: .85rem; text-decoration: none; border-radius: 10px; }
+.side-home:hover { color: var(--text); background: var(--surface-2); }
+.side-home svg { width: 16px; height: 16px; }
+a.more-item { text-decoration: none; color: inherit; }
