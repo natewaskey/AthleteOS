@@ -673,7 +673,7 @@
         <div class="item-tools">
           <button class="btn btn-sm btn-ghost" data-plan-action="howto" data-name="${esc(i.name)}" aria-label="How to do ${esc(i.name)}" title="Demo and coaching cues">${root.HowTo && root.HowTo.lookup(i.name) ? '▶' : 'ⓘ'}</button>
           ${doing ? `<button class="btn btn-sm btn-ghost" data-plan-action="swap" data-assign="${a.id}" data-item="${i.id}" aria-label="Swap ${esc(i.name)}">⇄</button>` : ''}
-          ${lib && lib.form && ctx.role() === 'athlete' ? `<button class="btn btn-sm" data-plan-action="form-check" data-exercise="${lib.form}">📐</button>` : ''}
+          ${lib && lib.form && ctx.role() === 'athlete' ? `<button class="btn btn-sm" data-plan-action="form-check" data-exercise="${lib.form}" title="Film this exercise and get your form score">📷 Check form</button>` : ''}
         </div>
       </div>
       ${setsHTML}

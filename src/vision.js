@@ -131,7 +131,9 @@
     const good = (frames || []).filter((f) => f && f.lm && f.lm.length >= 33).map((f) => ({ ...f, lm: f.lm.map((p) => (p ? p.slice() : [0, 0, 0, 0])) }));
     if (good.length < 5) return { frames: good, roll: 0, filled: 0 };
     const filled = fillGaps(good);
-    const smoothed = smoothFrames(good);
+    // Movement.analyze does the full smoothing (swap repair, spike removal, steady joints); a light pass here
+    // only steadies the tilt estimate.
+    const smoothed = opts.smooth === false ? good : smoothFrames(good);
     const roll = estimateRoll(smoothed, aspect, opts);
     return { frames: rotate(smoothed, aspect, roll), roll: Math.round(roll * 10) / 10, filled };
   }
@@ -289,10 +291,10 @@
     return result;
   }
 
-  function run(frames, { exercise, aspect = 16 / 9, view = 'auto', heightCm = null, limits = null, calib: refCalib = null } = {}) {
+  function run(frames, { exercise, aspect = 16 / 9, view = 'auto', heightCm = null, limits = null, calib: refCalib = null, timeScale = 1, standards = null } = {}) {
     const ex = M.EXERCISES[exercise];
     const prep = prepare(frames, aspect, { exercise, view: view === 'auto' ? (ex && ex.views[0]) || 'side' : view });
-    const result = M.analyze(prep.frames, { exercise, aspect, view, limits });
+    const result = M.analyze(prep.frames, { exercise, aspect, view, limits, timeScale, standards });
     result.aspect = aspect;
     // A known object measured in the picture beats an estimate from standing height.
     const calib = refCalib && refCalib.cmPerUnit > 0 ? { cmPerUnit: refCalib.cmPerUnit, heightCm: heightCm || null, ref: refCalib.label || 'reference' } : calibration(result, heightCm);

@@ -33,17 +33,38 @@
     return modelPromise[variant];
   }
 
+  /*
+   * The tracker needs timestamps that only ever go up, across every use of the same tracker. The camera
+   * check and live coach count from page load (large numbers) while a video counts from 0, so a second
+   * form check in a session, or analysing straight after the camera check, used to fail with a
+   * "timestamp mismatch" error. Each caller's times now shift forward as needed, keeping their spacing.
+   */
+  function monotonic(inst) {
+    const orig = inst.detectForVideo.bind(inst);
+    let last = -1, offset = 0;
+    inst.detectForVideo = (video, ts, ...rest) => {
+      let t = Math.round(ts + offset);
+      if (t <= last) {
+        offset += last + 1 - t;
+        t = last + 1;
+      }
+      last = t;
+      return orig(video, t, ...rest);
+    };
+    return inst;
+  }
+
   async function create(delegate, variant = 'full') {
     const vision = await import(url('vision_bundle.mjs'));
     const fileset = { wasmLoaderPath: url('wasm/vision_wasm_internal.js'), wasmBinaryPath: url('wasm/vision_wasm_internal.wasm') };
-    return vision.PoseLandmarker.createFromOptions(fileset, {
+    return monotonic(await vision.PoseLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetBuffer: await model(variant), delegate },
       runningMode: 'VIDEO',
       numPoses: 1,
       minPoseDetectionConfidence: 0.5,
       minPosePresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
-    });
+    }));
   }
 
   // Load once; try the GPU first and fall back to CPU. The heavy model falls back to the full one.
@@ -103,16 +124,87 @@
     }
   }
 
-  function once(el, ev) {
+  // Why a video won't open, in words an athlete can act on (idea 24).
+  function unreadable(type = '') {
+    const hevc = /quicktime|hevc|mov/i.test(type || '');
+    const v = document.createElement('video');
+    const canHevc = !!(v.canPlayType && (v.canPlayType('video/mp4; codecs="hvc1"') || v.canPlayType('video/mp4; codecs="hev1"')));
+    if (hevc && !canHevc) return 'This device can’t open iPhone (HEVC) video. Record it in Motiq with “Record with camera check”, or on the iPhone set Settings › Camera › Formats to “Most Compatible” and film again.';
+    return 'Could not read this video. Try an MP4 or MOV file, or record it in Motiq with “Record with camera check”.';
+  }
+
+  function once(el, ev, { timeout = 0, type = '' } = {}) {
     return new Promise((resolve, reject) => {
+      let timer = null;
       const ok = () => (cleanup(), resolve());
-      const bad = () => (cleanup(), reject(new Error('Could not read this video. Try an MP4 or MOV file.')));
+      const bad = () => (cleanup(), reject(new Error(unreadable(type))));
       const cleanup = () => {
+        clearTimeout(timer);
         el.removeEventListener(ev, ok);
         el.removeEventListener('error', bad);
       };
       el.addEventListener(ev, ok);
       el.addEventListener('error', bad);
+      // Some browsers never fire an error for a video they can't decode: give up after a while.
+      if (timeout) timer = setTimeout(bad, timeout);
+    });
+  }
+
+  /*
+   * Scan by playing (idea 8): play the clip and read frames as the browser shows them, instead of
+   * jumping to each frame (slow on phones, above all iPhones). The speed adapts so tracking keeps
+   * up: about real time on a fast phone, slower on an older one, never skipping the frames asked for.
+   * Resolves { done, next } — done false means playback stalled at `next` and seeking takes over.
+   */
+  function scanByPlaying(video, { from, duration, fps, signal, onFrame }) {
+    return new Promise((resolve, reject) => {
+      if (!video.requestVideoFrameCallback) return resolve({ done: false, next: from });
+      let next = from, finished = false, rate = 0.5, stall = null, lastSeen = performance.now(), last = -1, behind = 0;
+      const finish = (r) => {
+        if (finished) return;
+        finished = true;
+        clearInterval(stall);
+        video.pause();
+        if (r instanceof Error) reject(r);
+        else resolve(r);
+      };
+      const onFrameCb = (now, meta) => {
+        if (finished) return;
+        if (signal && signal.aborted) return finish(new DOMException('Cancelled', 'AbortError'));
+        lastSeen = performance.now();
+        const t = meta && meta.mediaTime != null ? meta.mediaTime : video.currentTime;
+        if (t >= next - 0.4 / fps && t > last) {
+          // Falling behind even at the slowest speed (an older phone): hand over to frame-by-frame
+          // seeking so no frames asked for are lost.
+          if (last >= 0 && t - last > 1.6 / fps) behind++;
+          if (behind >= 3 && rate <= 0.3) return finish({ done: false, next: last + 1 / fps });
+          last = t;
+          const t0 = performance.now();
+          onFrame(t);
+          const ms = performance.now() - t0;
+          // Fit the playback speed to how fast frames are tracked (with a little room to spare).
+          const want = Math.max(0.25, Math.min(2, 1000 / (ms + 8) / fps));
+          if (Math.abs(want - rate) > 0.1) {
+            try {
+              video.playbackRate = want;
+              rate = want;
+            } catch {}
+          }
+          next = t + 1 / fps;
+        }
+        if (t >= duration - 0.5 / fps || video.ended) return finish({ done: true, next });
+        video.requestVideoFrameCallback(onFrameCb);
+      };
+      video.addEventListener('ended', () => finish({ done: true, next }), { once: true });
+      stall = setInterval(() => performance.now() - lastSeen > 4000 && finish({ done: false, next }), 1000);
+      try {
+        video.playbackRate = rate;
+      } catch {
+        rate = 1;
+      }
+      video.requestVideoFrameCallback(onFrameCb);
+      const p = video.play();
+      if (p && p.catch) p.catch(() => finish({ done: false, next }));
     });
   }
 
@@ -128,7 +220,7 @@
     return duration > 60 ? 8 : duration > 30 ? 12 : duration > 15 ? 20 : 30;
   }
 
-  async function detect(src, { onProgress = () => {}, signal, fps: wantFps, precise = false, maxSeconds = MAX_SECONDS, accurate = false, start = 0, end = null } = {}) {
+  async function detect(src, { onProgress = () => {}, signal, fps: wantFps, precise = false, maxSeconds = MAX_SECONDS, accurate = false, start = 0, end = null, type = '', play = true } = {}) {
     const variant = accurate && heavyOk() ? 'heavy' : 'full';
     const lm = await landmarker(variant);
     const video = document.createElement('video');
@@ -137,7 +229,7 @@
     video.preload = 'auto';
     video.crossOrigin = 'anonymous';
     video.src = src;
-    await once(video, 'loadeddata');
+    await once(video, 'loadeddata', { timeout: 20000, type });
     const from = Math.max(0, Math.min(start || 0, (video.duration || 0) - 0.5));
     const duration = Math.min((end != null ? end : video.duration) || 0, from + maxSeconds);
     if (!duration || !isFinite(duration)) throw new Error('Could not read the video length.');
@@ -153,30 +245,14 @@
     let lastTs = -1;
     let spent = 0, tracked = 0;
     let lastMedia = null, realTimes = 0, dupes = 0, rvfcMiss = 0;
-    for (let t = from; t <= duration; t += 1 / fps) {
-      if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-      video.currentTime = Math.min(t, duration - 0.001);
-      const shown = rvfcMiss < 3 ? presented(video) : null;
-      await once(video, 'seeked');
-      const media = shown ? await shown : null;
-      if (shown) rvfcMiss = media == null ? rvfcMiss + 1 : 0;
-      // Sampling faster than the clip was filmed lands on the same frame twice: skip the copy so speeds stay right.
-      if (media != null && lastMedia != null && Math.abs(media - lastMedia) < 1e-4) {
-        dupes++;
-        continue;
-      }
-      if (media != null) (lastMedia = media), realTimes++;
-      const ft = media != null ? media : t;
+    // Track one frame that's on screen at media time ft.
+    const track = (ft) => {
       const ts = Math.max(lastTs + 1, Math.round(ft * 1000));
       lastTs = ts;
       const t0 = performance.now();
       const res = lm.detectForVideo(video, ts);
       spent += performance.now() - t0;
       tracked++;
-      if (adjustable && !fast.on && fastSetting === 'auto' && tracked === 8) {
-        const check = FP.fastMode('auto', { ...hw, msPerFrame: spent / tracked });
-        if (check.on) (fast = check), (fps = Math.max(6, Math.round(full / 2)));
-      }
       const pose = res && res.landmarks && res.landmarks[0];
       const world = res && res.worldLandmarks && res.worldLandmarks[0];
       if (pose) {
@@ -189,8 +265,42 @@
           ...(b != null ? { b } : {}),
         });
       }
-      onProgress(Math.min(1, (t - from) / Math.max(0.001, duration - from)), { video, lm: pose ? frames[frames.length - 1].lm : null });
+      onProgress(Math.min(1, (ft - from) / Math.max(0.001, duration - from)), { video, lm: pose ? frames[frames.length - 1].lm : null });
+    };
+    let seekFrom = from;
+    let mode = 'seek';
+    if (play && video.requestVideoFrameCallback) {
+      video.currentTime = from;
+      await once(video, 'seeked', { timeout: 8000 }).catch(() => {});
+      const r = await scanByPlaying(video, { from, duration, fps, signal, onFrame: (t) => (track(t), realTimes++) }).catch((e) => {
+        if (e && e.name === 'AbortError') throw e;
+        return { done: false, next: from };
+      });
+      if (r.done) seekFrom = duration + 1;
+      else seekFrom = Math.max(from, r.next);
+      mode = r.done ? 'play' : tracked ? 'play+seek' : 'seek';
     }
+    for (let t = seekFrom; t <= duration; t += 1 / fps) {
+      if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      video.currentTime = Math.min(t, duration - 0.001);
+      const shown = rvfcMiss < 3 ? presented(video) : null;
+      await once(video, 'seeked');
+      const media = shown ? await shown : null;
+      if (shown) rvfcMiss = media == null ? rvfcMiss + 1 : 0;
+      // Sampling faster than the clip was filmed lands on the same frame twice: skip the copy so speeds stay right.
+      if (media != null && lastMedia != null && Math.abs(media - lastMedia) < 1e-4) {
+        dupes++;
+        continue;
+      }
+      if (media != null) (lastMedia = media), realTimes++;
+      track(media != null ? media : t);
+      if (adjustable && !fast.on && fastSetting === 'auto' && tracked === 8) {
+        const check = FP.fastMode('auto', { ...hw, msPerFrame: spent / tracked });
+        if (check.on) (fast = check), (fps = Math.max(6, Math.round(full / 2)));
+      }
+    }
+    // Playing can hand back frames a hair apart at the switch to seeking: keep them in time order.
+    frames.sort((a, b) => a.t - b.t);
     const width = video.videoWidth || 1280;
     const height = video.videoHeight || 720;
     video.removeAttribute('src');
@@ -198,7 +308,7 @@
     lastFast = { on: fast.on, reason: fast.reason, msPerFrame: tracked ? Math.round(spent / tracked) : null };
     const CP = root.CameraPlus;
     const timing = CP ? CP.timing(frames.map((f) => f.t)) : null;
-    return { frames, width, height, aspect: width / height, duration: duration - from, fps, fast: fast.on, model: variant, realTimes: realTimes > tracked * 0.8, dupes, timing, start: from };
+    return { frames, width, height, aspect: width / height, duration: duration - from, fps, fast: fast.on, model: variant, realTimes: realTimes > tracked * 0.8, dupes, timing, start: from, mode, msPerFrame: tracked ? Math.round(spent / tracked) : null };
   }
 
   let fastSetting = 'auto';

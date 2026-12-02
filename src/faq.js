@@ -77,7 +77,7 @@
     { id: 'swap', cat: 'training', for: 'athlete', q: 'Can I swap an exercise I can’t do?', tags: 'swap replace equipment alternative',
       a: 'Yes. Tap **⇄** next to the exercise for alternatives that fit your equipment and avoid sore or injured areas. Tap **ⓘ** to see how to do any exercise.' },
     { id: 'form', cat: 'training', for: 'athlete', q: 'How do I check my form?', tags: 'form video camera technique live', link: ['form', 'Open Form check'],
-      a: 'Film a set side-on with your whole body in frame and the phone steady, then open **Form check**. Or use **Live coach** to count reps and hear cues as you move. Video never leaves your phone.' },
+      a: 'Film a set side-on with your whole body in frame and the phone steady, then open **Form check**. Or tap **Check my form** on any exercise. Videos are analysed on your phone and back up to your private cloud folder when you’re signed in; your coach sees one only if you share it.' },
 
     // ---------- pain ----------
     { id: 'sore-vs-pain', cat: 'pain', for: 'all', q: 'How do I tell soreness from pain?', tags: 'sore pain injury hurt',
@@ -125,7 +125,7 @@
 
     // ---------- data ----------
     { id: 'where-data', cat: 'data', for: 'all', q: 'Where is my data stored?', tags: 'privacy storage backup sync device',
-      a: 'Everything is stored in this browser on this device, videos included. Nothing syncs to other devices yet, so use **Export JSON** in Settings → Advanced to back it up.' },
+      a: 'Signed in, everything saves to your team’s cloud about a second after you enter it (workouts, check-ins, form checks, notes, settings and videos) and stays there until you delete it, so it’s on every device you sign in on. Form-check videos go to a private folder only you can open until you share them. Not signed in, everything stays in this browser on this device; use **Export JSON** in Settings → Advanced to back it up. Anything you were typing comes back if the app closes before you save.' },
     { id: 'coach-sees', cat: 'data', for: 'athlete', q: 'What can my coach see?', tags: 'privacy coach share cycle notes',
       a: 'Your coach sees your check-ins, training and injuries. Check-in notes, form checks and cycle tracking are shared only if you turn them on in Settings. Training partners see effort only, never health data.' },
     { id: 'delete-data', cat: 'data', for: 'all', q: 'How do I download or delete my data?', tags: 'delete download export erase', link: ['settings', 'Open Settings'],

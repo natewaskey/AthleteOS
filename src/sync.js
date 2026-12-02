@@ -254,7 +254,9 @@
     const h = { apikey: CFG.key, 'Content-Type': 'application/json', ...headers };
     if (auth && mem.auth) h.Authorization = `Bearer ${mem.auth.access_token}`;
     if (prefer) h.Prefer = prefer;
-    const res = await fetch(CFG.url + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
+    const payload = body == null ? undefined : JSON.stringify(body);
+    // keepalive lets a save finish even if the app is closed mid-request (browsers allow up to 64 KB).
+    const res = await fetch(CFG.url + path, { method, headers: h, body: payload, ...(payload && payload.length < 60000 ? { keepalive: true } : {}) });
     const text = await res.text();
     let json = null;
     try {
@@ -353,6 +355,8 @@
   }
 
   async function signOut() {
+    // Send anything not yet saved to the cloud first, so signing out never loses an edit.
+    if (mem.auth && mem.team && navigator.onLine) await Promise.race([syncNow(), new Promise((r) => setTimeout(r, 8000))]).catch(() => {});
     try {
       if (mem.auth) await http('/auth/v1/logout', { method: 'POST' });
     } catch {}
@@ -621,7 +625,7 @@
   function changed() {
     if (!enabled() || !mem.auth || !mem.team) return;
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(syncNow, 2500);
+    pushTimer = setTimeout(syncNow, 1000);
     notify();
   }
 
@@ -650,7 +654,9 @@
     syncNow();
     setInterval(() => document.visibilityState === 'visible' && navigator.onLine && syncNow(), 30000);
     addEventListener('online', () => syncNow());
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncNow());
+    // Coming back pulls; leaving (app switched, phone locked, tab closed) sends what's waiting right away.
+    document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' || pushTimer) && syncNow());
+    addEventListener('pagehide', () => pushTimer && syncNow());
   }
 
   // Bearer token and team for the Claude proxy (null when not signed in to a team).

@@ -131,14 +131,14 @@
           ? `<canvas class="demo-canvas howto-canvas" role="img" aria-label="Animated demo of ${esc(how.name)}"></canvas>
             <div class="row howto-controls"><button type="button" class="btn btn-sm" data-howto-play>⏸ Pause</button><div class="segmented" role="group" aria-label="Speed"><button type="button" data-howto-speed="0.5">0.5×</button><button type="button" data-howto-speed="1" aria-pressed="true">1×</button></div>${root.Demo3D && ED.DEMOS[demo].view !== 'top' ? `<button type="button" class="btn btn-sm btn-ghost" data-howto-demo="${esc(name)}" data-howto-kind="name" data-howto-mode="3d">3D view</button>` : ''}${how.exact ? '' : `<span class="muted small">Closest demo: ${esc(how.name)}</span>`}</div>`
           : form
-            ? '<canvas id="howto-demo" width="480" height="300" aria-label="Animated demo of good form"></canvas><p class="hint">Animated demo of good technique. Film yourself and use 📐 Check form to compare.</p>'
+            ? '<canvas id="howto-demo" width="480" height="300" aria-label="Animated demo of good form"></canvas><p class="hint">Animated demo of good technique.</p>'
             : ''
       }
       ${how && how.setup ? `<p class="small" style="margin:.75rem 0 0"><strong>Setup:</strong> ${esc(how.setup)}</p>` : ''}
       <h3>Coaching cues</h3>
       <ol class="cue-list">${cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
       ${how && how.avoid ? `<p class="small howto-avoid"><strong>Avoid:</strong> ${esc(how.avoid)}</p>` : ''}
-      ${form && demo ? '<p class="hint">Film yourself and use 📐 Check form to compare.</p>' : ''}
+      ${form && !(root.FormUI && root.FormUI.isCoach && root.FormUI.isCoach()) ? `<div class="row" style="margin:.6rem 0"><button type="button" class="btn btn-primary" data-form-action="new" data-exercise="${esc(form)}">📷 Check my form</button><span class="muted small">Film a set and compare it with this.</span></div>` : ''}
       ${root.ScienceUI ? root.ScienceUI.evidenceBlock(name) : ''}
       <a class="btn" href="${P.demoLink(name)}" target="_blank" rel="noopener">▶ Watch video demos</a>`;
     sheet.showModal();

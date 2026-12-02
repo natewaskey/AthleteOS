@@ -38,6 +38,14 @@
     nordic: { range: ['Single-leg glute bridge'], hips: ['Glute bridge'], tempo: ['Single-leg glute bridge'] },
     plank: { line: ['Dead bug', 'Glute bridge'], steady: ['Dead bug', 'Hollow hold'], time: ['Side plank'] },
     lateralbound: { knee: ['Lateral band walk', 'Mini-band squat'], trunk: ['Side plank', 'Pallof press'], soft: ['Drop landing (stick it)'] },
+    sldl: { knees: ['Wall hip hinge'], hinge: ['Dowel hip hinge', 'Hamstring floss'], line: ['Hip airplane'], balance: ['Single-leg balance'], tempo: ['Single-leg balance'] },
+    laterallunge: { depth: ['Kneeling adductor rock-back', 'Goblet squat pry'], valgus: ['Lateral band walk', 'Mini-band squat'], trail: ['Kneeling adductor rock-back'], torso: ['Thoracic rotations'] },
+    pistol: { depth: ['Single-leg box squat'], lean: ['Single-leg box squat'], valgus: ['Step-down', 'Lateral band walk'], hipdrop: ['Side-lying hip abduction', 'Single-leg glute bridge'], tempo: ['Step-down'] },
+    jumpsquat: { extension: ['Countermovement jump'], soft: ['Snap-down', 'Drop landing (stick it)'], valgus: ['Mini-band squat', 'Drop landing (stick it)'] },
+    snatch: { extension: ['Clean pull'], barclose: ['Clean pull'], lockout: ['Wall slide', 'Shoulder CARs'], stack: ['Wall slide'] },
+    goodmorning: { knees: ['Wall hip hinge'], hinge: ['Dowel hip hinge'], lockout: ['Glute bridge'], tempo: ['Dowel hip hinge'] },
+    carry: { level: ['Side plank', 'Suitcase carry'], sidelean: ['Side plank', 'Pallof press'], tall: ['Dead bug', 'Chin tucks'], steady: ['Dead bug'] },
+    throw: { separation: ['Half-kneeling med ball rotational throw', 'Thoracic rotations'], sequence: ['Med ball scoop toss'], base: ['Med ball step-behind rotational throw'], trunk: ['Half-kneeling med ball rotational throw'] },
   };
 
   // Faults older than this stop shaping the program (film again to refresh them).

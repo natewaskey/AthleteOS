@@ -167,6 +167,7 @@
   add('brain', '🧠');
   add('phone', '📲 📱 📞');
   add('link', '🔗');
+  add('eye', '👁 👀');
   add('flag', '🏟 📌');
   add('signal', '📡');
   add('cake', '🎂');

@@ -318,6 +318,10 @@ begin
   if array_length(parts, 1) < 3 then return false; end if;
   begin t := parts[1]::uuid; exception when others then return false; end;
   a := parts[2];
+  -- team/athlete/private/...: an athlete's form checks they haven't shared. Only that athlete's login.
+  if array_length(parts, 1) >= 4 and parts[3] = 'private' then
+    return my_role(t) = 'athlete' and a = my_athlete(t);
+  end if;
   return (my_role(t) = 'coach' and not awaiting_parent(t, a)) or (my_role(t) = 'athlete' and a = my_athlete(t));
 end $$;
 grant execute on function public.media_access(text) to authenticated;

@@ -6,10 +6,22 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.5.1';
+  const VERSION = '1.7.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.7.0',
+      date: '2026-12-03',
+      title: 'Form checker, pro level',
+      items: [
+        ['video', 'Check my form from anywhere', 'Every exercise with a form check has a Check my form button: in your workout, the exercise library and each how-to. The exercise comes filled in; or let Motiq work out the movement from the video and confirm it.'],
+        ['target', 'Sharper and steadier', 'Steadier joints, left/right mix-ups repaired, borderline calls marked, angled cameras straightened, slow-motion clips timed correctly, and real rep speed. 8 new movements and 114 exercises now checkable.'],
+        ['eye', 'Results at a glance', 'Your score, the one fix and a freeze-frame of the rep that shows it come first; charts, data, notes and 3D sit in tabs. Keep using the app while it scans.'],
+        ['check', 'Fits you, and tracks fixes', 'Checks fit your age and goal, coaches can set stricter or looser standards, faults show a ✓ Fixed badge after passing twice, and Motiq reminds you to re-check a week later.'],
+        ['shield', 'Everything saves', 'Every video and form check backs up to your team’s cloud automatically and stays until you delete it. Anything you were typing comes back if the app closes.'],
+      ],
+    },
     {
       version: '1.5.1',
       date: '2026-12-02',

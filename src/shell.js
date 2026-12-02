@@ -52,6 +52,7 @@
     if (st.syncing) return { tone: 'info', text: 'Syncing…' };
     if (st.pending) return { tone: 'info', text: 'Saving…' };
     if (st.error) return { tone: 'bad', text: 'Sync problem · tap to retry' };
+    if (st.files) return { tone: 'info', text: `Backing up ${st.files} file${st.files === 1 ? '' : 's'}…` };
     if (!st.lastSync) return { tone: 'info', text: 'Not synced yet' };
     const s = Math.max(0, Math.round((now - st.lastSync) / 1000));
     const ago = s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
@@ -223,13 +224,15 @@
 
   // ---------- 4. sync status pill ----------
 
+  const statusNow = () => ({ ...root.Cloud.status(), files: root.Backup ? root.Backup.pending() : 0 });
+
   function syncPill() {
-    const l = root.Cloud ? syncLabel(root.Cloud.status(), navigator.onLine) : null;
+    const l = root.Cloud ? syncLabel(statusNow(), navigator.onLine) : null;
     if (!l) return '';
     return `<button type="button" class="sync-pill ${l.tone}" id="sync-pill" data-shell="sync" title="Tap to sync now" aria-live="polite"><span class="dot" aria-hidden="true"></span><span data-sync-text>${esc(l.text)}</span></button>`;
   }
   function updateSync() {
-    const l = root.Cloud ? syncLabel(root.Cloud.status(), navigator.onLine) : null;
+    const l = root.Cloud ? syncLabel(statusNow(), navigator.onLine) : null;
     document.querySelectorAll('#sync-pill').forEach((el) => {
       if (!l) return el.remove();
       el.className = `sync-pill ${l.tone}`;

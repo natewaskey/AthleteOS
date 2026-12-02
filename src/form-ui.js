@@ -78,14 +78,33 @@
     return (g && g.heightCm) || (a.profile && a.profile.heightCm) || null;
   }
 
+  // Strict / loose per check: fits-you defaults (age, goal), then the coach's team and per-athlete settings.
+  function standardsOf(an) {
+    const FP = root.FormPro;
+    const a = athleteFor(an);
+    if (!FP || !a) return { standards: {}, sources: [] };
+    const age = ctx.C.ageOn ? ctx.C.ageOn(a, ctx.C.toISODate(new Date())) : null;
+    return FP.standardsFor(ctx.state(), a, an.exercise, { age });
+  }
+
   function computeResult(an, data) {
     const a = athleteFor(an);
     const heightCm = heightOf(a);
     const limits = (a && a.blueprint && a.blueprint.limits) || null;
-    const key = `${an.id}|${an.exercise}|${an.view}|${heightCm || ''}|${limits ? JSON.stringify(limits) : ''}|${an.calib ? an.calib.cmPerUnit : ''}`;
+    const std = standardsOf(an);
+    const timeScale = an.timeScale || 1;
+    const key = `${an.id}|${an.exercise}|${an.view}|${heightCm || ''}|${limits ? JSON.stringify(limits) : ''}|${an.calib ? an.calib.cmPerUnit : ''}|${timeScale}|${JSON.stringify(std.standards)}`;
     if (resultCache.has(key)) return resultCache.get(key);
     const V = root.Vision;
-    const result = V ? V.run(data.frames, { exercise: an.exercise, aspect: data.aspect, view: an.view, heightCm, limits, calib: an.calib }) : M.analyze(data.frames, { exercise: an.exercise, aspect: data.aspect, view: an.view, limits });
+    const opts = { exercise: an.exercise, aspect: data.aspect, view: an.view, heightCm, limits, calib: an.calib, timeScale, standards: std.standards };
+    const result = V ? V.run(data.frames, opts) : M.analyze(data.frames, opts);
+    result.standardSources = std.sources;
+    // Slow motion: everything was measured in real time; the player still runs on the video's clock.
+    if (timeScale > 1 && result.times) {
+      result.realTimes = result.times;
+      result.times = result.times.map((t) => +(t * timeScale).toFixed(4));
+      if (result.frames) result.frames = result.frames.map((f) => ({ ...f, t: +(f.t * timeScale).toFixed(4) }));
+    }
     delete result.preparedFrames;
     result.framesRef = data.frames.filter((f) => f && f.lm && f.lm.length >= 33);
     // More data points (ideas 18, 20, 22, 23): "not measured" instead of a guess, 3D angles, hands and feet.
@@ -168,8 +187,9 @@
       : `<p class="muted" style="margin-top:0">Record a set, and Motiq tracks 33 body points on your phone to check depth, angles, bar path and tempo, then shows you what good looks like.</p>`;
     return `
       <div class="row" style="margin-bottom:.5rem"><h1 class="page-title" style="margin:0">${coach ? 'Team form checks' : 'Form analysis'}</h1><div class="spacer"></div>
-        ${coach ? (root.CamCheck ? '<button class="btn btn-primary" data-form-action="coach-film">🎥 Film my athletes</button>' : '') + '<button class="btn" data-tab-link="measure">📐 Measure tools</button>' : '<button class="btn" data-tab-link="measure">📐 Measure</button><button class="btn" data-tab-link="live">🎥 Live coach</button><button class="btn btn-primary" data-form-action="new">📐 Analyze a video</button>'}</div>
+        ${coach ? (root.CamCheck ? '<button class="btn btn-primary" data-form-action="coach-film">🎥 Film my athletes</button>' : '') + '<button class="btn" data-tab-link="measure">📐 Measure tools</button>' : '<button class="btn" data-tab-link="measure">📐 Measure</button><button class="btn" data-tab-link="live">🎥 Live coach</button><button class="btn btn-primary" data-form-action="new">📷 Check my form</button>'}</div>
       ${intro}
+      ${coach ? teamBoardCard() : recheckCard()}
       ${coach && root.FormPlus ? root.FormPlus.reviewCard(ctx.state(), (id) => { const a = ctx.athleteById(id); return a ? ctx.athleteName(a) : 'Athlete'; }) : ''}
       ${trendsHTML(list)}
       ${
@@ -184,6 +204,53 @@
           ? `<div class="analysis-grid">${list.map((an) => analysisCard(an, coach)).join('')}</div>`
           : `<div class="card empty">${coach ? 'No form checks shared yet. Athletes can send one from the Form tab.' : 'No analyses yet. Pick an exercise above to start.'}</div>`
       }`;
+  }
+
+  // Re-check reminders (idea 25): a lift that flagged something a week or more ago.
+  function rechecks() {
+    const FP = root.FormPro;
+    return FP && ctx.role() !== 'coach' ? FP.rechecksDue(analyses(), ctx.me().id, Date.now()) : [];
+  }
+  function recheckCard({ compact = false } = {}) {
+    const due = rechecks();
+    if (!due.length) return '';
+    return `<section class="card recheck-card${compact ? ' span-12' : ''}" style="${compact ? '' : 'margin-bottom:1rem'}"><div class="card-head"><h3>🔁 Time to re-check</h3><span class="muted small">See if the fix stuck</span></div>
+      <ul class="list">${due
+        .slice(0, 3)
+        .map((d) => `<li><span class="sport-dot">${exInfo(d.exercise).icon}</span><div class="main"><strong>${esc(exInfo(d.exercise).label)}</strong><div class="muted small">${esc(d.check)} was ${d.status === 'bad' ? 'off' : 'close'} ${d.days} days ago</div></div>
+          <button class="btn btn-sm btn-primary" data-form-action="new" data-exercise="${esc(d.exercise)}">📷 Re-check</button><button class="btn btn-sm btn-ghost" data-form-action="recheck-off" data-id="${esc(d.analysisId)}" aria-label="Not now">✕</button></li>`)
+        .join('')}</ul>
+      <p class="hint" style="margin:.3rem 0 0">Film it the same way as last time and you’ll get a before / after.</p></section>`;
+  }
+
+  // Coach team form board (idea 29): every athlete's latest check per lift, open faults, re-checks due.
+  function teamBoardCard() {
+    const FP = root.FormPro;
+    if (!FP || solo()) return '';
+    const athletes = (ctx.state().athletes || []).filter((a) => !a.archived);
+    const b = FP.teamBoard(analyses(), athletes, Date.now());
+    const rows = b.rows.filter((r) => r.checks);
+    if (!b.lifts.length || !rows.length) return '';
+    const cell = (c) => (c ? `<button class="board-cell band-${scoreBand(c.score)}" data-form-open="${esc(c.analysisId)}" title="${c.open ? `${c.open} open fault${c.open === 1 ? '' : 's'}` : 'No open faults'}${c.fixed ? ` · ${c.fixed} fixed` : ''}"><strong class="num">${c.score ?? '–'}</strong>${c.open ? `<small class="bad-t">${c.open}⚠</small>` : c.fixed ? '<small class="good-t">✓</small>' : ''}</button>` : '<span class="muted">·</span>');
+    return `<section class="card team-board" style="margin-bottom:1rem"><div class="card-head"><h3>Team form board</h3><span class="muted small">${rows.length} athlete${rows.length === 1 ? '' : 's'} · latest shared check per lift</span></div>
+      <div class="table-scroll"><table class="board"><thead><tr><th>Athlete</th>${b.lifts.map((l) => `<th title="${esc(exInfo(l).label)}">${exInfo(l).icon} ${esc(exInfo(l).label)}</th>`).join('')}<th>Open</th><th>Re-check</th><th>Last</th></tr></thead>
+      <tbody>${rows
+        .map((r) => `<tr><th scope="row">${esc(ctx.athleteName(r.athlete))}</th>${b.lifts.map((l) => `<td>${cell(r.cells[l])}</td>`).join('')}<td>${r.open ? `<span class="pill warn">${r.open}</span>` : '<span class="pill good">0</span>'}</td><td>${r.due ? `<span class="pill info">${r.due} due</span>` : ''}</td><td class="muted small">${r.last ? esc(ctx.relTime(r.last)) : ''}</td></tr>`)
+        .join('')}</tbody></table></div>
+      <p class="hint" style="margin:.4rem 0 0">Tap a score to open that check. ⚠ = faults still open, ✓ = a fault fixed (passed twice in a row).</p></section>`;
+  }
+
+  // Today hero (idea 28): the form checker up front on the home page.
+  function todayTile() {
+    if (ctx.role() === 'coach') return '';
+    const me = ctx.me();
+    const mine = analyses().filter((a) => a.athleteId === me.id && !a.demo && a.score != null).sort((a, b) => b.createdAt - a.createdAt);
+    const last = mine[0];
+    const due = rechecks()[0];
+    const sub = due ? `${exInfo(due.exercise).label}: re-check ${due.check.toLowerCase()}` : last ? `Last: ${exInfo(last.exercise).label} · ${last.score}` : 'Film one set. Get your score and the one fix that matters.';
+    return `<section class="tile tile-form"><div class="tile-head"><span class="eyebrow">Form check</span>${last ? `<span class="pill ${last.score >= 80 ? 'good' : last.score >= 60 ? 'info' : 'warn'}">${last.score}</span>` : ''}</div>
+      <p class="small" style="margin:0">${esc(sub)}</p>
+      <div class="tile-actions"><button class="btn btn-primary" data-form-action="new" ${due ? `data-exercise="${esc(due.exercise)}"` : ''}>📷 Check my form</button>${last ? `<button class="btn btn-ghost" data-form-open="${esc(last.id)}">Last result</button>` : ''}</div></section>`;
   }
 
   // Score over time per exercise (needs 2+ analysed checks of the same lift).
@@ -250,19 +317,23 @@
     const coach = ctx.role() === 'coach';
     return `
       <button class="btn btn-sm btn-ghost" data-tab-link="form" style="margin-bottom:.5rem">‹ ${coach ? 'Team form checks' : 'Form analysis'}</button>
-      <div class="row" style="margin-bottom:1rem">
+      <div class="row form-head" style="margin-bottom:1rem">
         <div class="sport-dot lg" aria-hidden="true">${e.icon}</div>
         <div><h1 class="page-title" style="margin:0">${esc(e.label)}</h1>
-          <div class="muted">${a ? esc(ctx.athleteName(a)) + ' · ' : ''}${esc(ctx.relTime(an.createdAt))}${an.demo ? ' · demo (simulated movement)' : ''}</div></div>
+          <div class="muted">${a ? esc(ctx.athleteName(a)) + ' · ' : ''}${esc(ctx.relTime(an.createdAt))}${an.demo ? ' · demo (simulated movement)' : ''}${an.timeScale ? ` · ${an.timeScale}× slow motion` : ''}</div></div>
         <div class="spacer"></div>
-        <div class="row">
-          <label class="inline-select">Exercise <select data-form-field="exercise">${Object.entries(M.EXERCISES).map(([k, x]) => `<option value="${k}" ${k === an.exercise ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
-          <label class="inline-select">Camera <select data-form-field="view">${['auto', 'side', 'front'].map((v) => `<option value="${v}" ${v === an.view ? 'selected' : ''}>${v === 'auto' ? 'Auto-detect' : v === 'side' ? 'Side-on' : 'Front-on'}</option>`).join('')}</select></label>
+        <div class="row" style="gap:.4rem">
           ${!coach && !solo() && !an.sharedWithCoach ? '<button class="btn btn-primary" data-form-action="share">Send to coach</button>' : ''}
-          ${root.Notes ? root.Notes.button('form', an.id, an.athleteId) : ''}
-          ${root.FormPlus ? '<button class="btn" data-form-action="report">🖨 Form report</button>' : ''}
-          ${root.Accuracy ? '<button class="btn btn-ghost" data-form-action="export-poses" title="Download the tracked movement to grade each check, for testing the form checker’s accuracy">⬇ Pose data</button>' : ''}
-          ${!coach ? '<button class="btn btn-ghost btn-danger" data-form-action="delete">Delete</button>' : ''}
+          <button class="btn" data-form-action="share-card" title="Make an image of this result to share">↗ Share</button>
+          <details class="menu-more"><summary class="btn btn-ghost" aria-label="More">⋯</summary><div class="menu-pop">
+            <label class="inline-select">Exercise <select data-form-field="exercise">${Object.entries(M.EXERCISES).map(([k, x]) => `<option value="${k}" ${k === an.exercise ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+            <label class="inline-select">Camera <select data-form-field="view">${['auto', 'side', 'front'].map((v) => `<option value="${v}" ${v === an.view ? 'selected' : ''}>${v === 'auto' ? 'Auto-detect' : v === 'side' ? 'Side-on' : 'Front-on'}</option>`).join('')}</select></label>
+            <label class="inline-select">Slow motion <select data-form-field="timeScale">${[1, 2, 4, 8].map((x) => `<option value="${x}" ${(an.timeScale || 1) === x ? 'selected' : ''}>${x === 1 ? 'Normal speed' : x + '× slow'}</option>`).join('')}</select></label>
+            ${root.Notes ? root.Notes.button('form', an.id, an.athleteId) : ''}
+            ${root.FormPlus ? '<button class="btn" data-form-action="report">🖨 Form report</button>' : ''}
+            ${root.Accuracy ? '<button class="btn btn-ghost" data-form-action="export-poses" title="Download the tracked movement to grade each check, for testing the form checker’s accuracy">⬇ Pose data</button>' : ''}
+            ${!coach ? '<button class="btn btn-ghost btn-danger" data-form-action="delete">Delete</button>' : ''}
+          </div></details>
         </div>
       </div>
       <div id="form-detail" data-id="${an.id}"><div class="card empty"><div class="spinner"></div>Loading analysis…</div></div>`;
@@ -278,6 +349,7 @@
     return `<section class="card top-fix ${f.severity}" aria-label="Fix this first">
       <div class="top-fix-head"><span class="top-fix-tag">Fix this first</span><h3>${esc(f.title)}</h3>
         <span class="muted small">${esc(f.display)}${f.target ? ` · target: ${esc(f.target)}` : ''}${f.reps > 1 ? ` · ${f.off} of ${f.reps} reps` : ''}</span></div>
+      ${f.rep ? `<figure class="freeze-wrap"><canvas class="freeze" data-freeze="${f.rep}" role="img" aria-label="Rep ${f.rep} at the moment that shows it, with the target drawn in green"></canvas><figcaption class="small muted">Rep ${f.rep} · ${esc(f.display)}${f.target ? ` · target ${esc(f.target)}` : ''} · green dashes = target</figcaption></figure>` : ''}
       <p class="top-fix-cue">${esc(f.cue)}</p>
       ${f.drill ? `<p class="small muted" style="margin:.2rem 0 0">Drill: ${esc(f.drill)}</p>` : ''}
       <div class="row" style="margin-top:.6rem;gap:.4rem;flex-wrap:wrap">
@@ -285,7 +357,7 @@
         ${has3D ? `<button type="button" class="btn btn-sm btn-primary" data-form-3d="${esc(an.id)}" data-rep="${f.rep || ''}"><span class="cube" aria-hidden="true"></span> ${coach ? 'Their' : 'Your'} rep vs the correct rep</button>` : ''}
         ${how && root.ExerciseDemo ? `<button type="button" class="btn btn-sm btn-ghost" data-howto-demo="${esc(an.exercise)}" data-howto-kind="form">▶ Watch the correct rep</button>` : ''}
       </div>
-      <p class="small muted" style="margin:.5rem 0 0">Work on just this one. The other notes are below and can wait until this passes.</p>
+      <p class="small muted" style="margin:.5rem 0 0">Work on just this one. The rest is under Checks and can wait until this passes.</p>
     </section>`;
   }
 
@@ -316,69 +388,201 @@
     return prof ? FP.formLoadCard(ctx.state(), a, an.exercise, prof.recentMax) : '';
   }
 
+  // ---------- result page (idea 14): the answer up top, the rest in tabs ----------
+
+  const TABS = [
+    ['checks', 'Checks'],
+    ['charts', 'Charts'],
+    ['data', 'Data'],
+    ['notes', 'Notes'],
+    ['more', '3D & compare'],
+  ];
+
+  // Auto-detect (idea 12): the guess, and one tap to correct it.
+  function guessBanner(an) {
+    if (!an.guess || an.guess.confirmed || ctx.role() === 'coach') return '';
+    const others = an.guess.ids.filter((x) => x !== an.exercise && M.EXERCISES[x]).slice(0, 3);
+    return `<div class="banner info guess-banner"><span>Motiq thinks this is <strong>${esc(exInfo(an.exercise).label.toLowerCase())}</strong>. Right?</span>
+      <div class="row" style="gap:.35rem;flex-wrap:wrap"><button class="btn btn-sm btn-primary" data-form-action="guess" data-ex="${esc(an.exercise)}">Yes</button>${others.map((x) => `<button class="btn btn-sm" data-form-action="guess" data-ex="${esc(x)}">${exInfo(x).icon} ${esc(exInfo(x).label)}</button>`).join('')}<button class="btn btn-sm btn-ghost" data-form-action="guess-other">Something else</button></div></div>`;
+  }
+
+  // Slow motion (idea 7): asked when the reps look too slow to be real time.
+  function slowMoBanner(an) {
+    if (!an.slowMoAsk || an.timeScale || an.slowMoNo || ctx.role() === 'coach') return '';
+    return `<div class="banner warn"><span>Each rep took a long time. Was this filmed in slow motion? Rep speed and tempo depend on it.</span>
+      <div class="row" style="gap:.35rem;flex-wrap:wrap">${[2, 4, 8].map((x) => `<button class="btn btn-sm ${x === an.slowMoAsk ? 'btn-primary' : ''}" data-form-action="slowmo" data-scale="${x}">${x}× slow</button>`).join('')}<button class="btn btn-sm btn-ghost" data-form-action="slowmo" data-scale="1">No, normal speed</button></div></div>`;
+  }
+
+  // Film again (idea 21): when the camera didn't see enough, say so instead of a shaky score.
+  function filmAgainCard(an, result) {
+    const FP = root.FormPro;
+    const fa = FP && FP.filmAgain(result);
+    if (!fa || uiState.anyway === an.id) return '';
+    const coach = ctx.role() === 'coach';
+    return `<section class="card film-again"><div class="card-head"><h3>📷 Film this one again</h3></div>
+      <p style="margin-top:0">A score from this clip wouldn’t be reliable:</p>
+      <ul class="small">${fa.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      <p class="small" style="margin:.4rem 0 .2rem"><strong>Next time</strong></p>
+      <ul class="small muted">${fa.tips.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      <div class="row" style="gap:.4rem;margin-top:.5rem">${coach ? '' : `<button class="btn btn-primary" data-form-action="new" data-exercise="${esc(an.exercise)}">📷 Film again</button>`}<button class="btn btn-ghost" data-form-action="anyway">Show the numbers anyway</button></div></section>`;
+  }
+
+  // What changed since the last check of this lift (idea 25).
+  function beforeAfterHTML(an) {
+    const FP = root.FormPro;
+    const ba = FP && FP.beforeAfter(analyses(), an);
+    if (!ba) return '';
+    const fixed = ba.changes.filter((c) => c.after === 'good');
+    const worse = ba.changes.filter((c) => RANK[c.after] > RANK[c.before]);
+    const parts = [];
+    if (fixed.length) parts.push(`✅ ${fixed.map((c) => esc(c.label)).join(', ')} now on target`);
+    if (worse.length) parts.push(`⚠️ ${worse.map((c) => esc(c.label)).join(', ')} slipped`);
+    return `<div class="before-after small"><span class="muted">Since ${ba.days ? `${ba.days} day${ba.days === 1 ? '' : 's'} ago` : 'last time'}: ${ba.scoreDiff >= 0 ? '+' : ''}${ba.scoreDiff} pts.</span> ${parts.join(' · ') || '<span class="muted">Same checks as last time.</span>'}${ghostButton(ba.prev.id, an.id, '👻 Before / after')}</div>`;
+  }
+
+  // "Set for you" badge (idea 17) and the coach's standard (idea 22).
+  function standardsLine(result) {
+    const src = result.standardSources || [];
+    if (!src.length) return '';
+    return `<p class="small muted std-line" style="margin:.3rem 0 0">🎯 ${src.map((x) => esc(x.text)).join(' · ')}</p>`;
+  }
+
+  function heroCard(an, result) {
+    const e = exInfo(an.exercise);
+    const reps = result.reps || [];
+    return `<div class="readiness">
+        <div class="ring band-${scoreBand(result.score)}" style="--pct:${result.score ?? 0}"><span>${result.score ?? '–'}</span></div>
+        <div><h2>${result.score >= 80 ? 'Great form' : result.score >= 60 ? 'Good, with fixes' : result.score >= 40 ? 'Needs work' : 'Let’s fix this'}</h2>
+          <p class="muted" style="margin:0">${e.custom ? `${fmtT(result.times[result.times.length - 1] || 0)} analysed · ${result.view}-on view` : e.gait ? `${result.cadence ? Math.round(result.cadence) + ' steps/min · ' : ''}${fmtT(result.times[result.times.length - 1] || 0)} analysed` : `${reps.length} rep${reps.length === 1 ? '' : 's'} · ${result.view}-on view`}</p>
+          ${result.strengths && result.strengths.length ? `<p class="small" style="margin:.4rem 0 0">✅ ${esc(result.strengths.slice(0, 3).join(', '))}</p>` : ''}
+          ${scoreChangeLine(an, result)}${standardsLine(result)}</div>
+      </div>${beforeAfterHTML(an)}`;
+  }
+
   function detailBody(an, result, data) {
     const e = exInfo(an.exercise);
     if (result.error) {
-      return `<div class="card"><h2>We couldn’t analyse this one</h2><p>${esc(result.error)}</p>
+      return `${guessBanner(an)}<div class="card"><h2>We couldn’t analyse this one</h2><p>${esc(result.error)}</p>
         ${(result.warnings || []).map((w) => `<p class="muted">${esc(w)}</p>`).join('')}
         <p class="muted">Tip: ${esc(e.tips)}</p>
+        ${ctx.role() === 'coach' ? '' : `<button class="btn btn-primary" data-form-action="new" data-exercise="${esc(an.exercise)}">📷 Film again</button>`}
         ${playerCard(an, result)}${discussionCards(an, result)}</div>`;
     }
     const reps = result.reps || [];
     const compareRep = reps.find((r) => r.n === uiState.compareRep) || reps.find((r) => r.n === result.keyRep) || null;
+    const tab = TABS.some(([k]) => k === uiState.tab) ? uiState.tab : 'checks';
+    const warns = result.warnings || [];
+    const fa = filmAgainCard(an, result);
+    const panel = (k, html) => `<div class="tab-panel" data-tab-panel="${k}" ${k === tab ? '' : 'hidden'}><div class="grid">${html}</div></div>`;
+    const first = firstOf(an);
     return `
-      ${(result.warnings || []).map((w) => `<div class="banner warn">${esc(w)}</div>`).join('')}
+      ${guessBanner(an)}${slowMoBanner(an)}
+      ${warns.length ? `<details class="banner warn notes-fold"><summary>${esc(warns[0])}${warns.length > 1 ? ` <span class="muted small">+${warns.length - 1} more</span>` : ''}</summary>${warns.slice(1).map((w) => `<p class="small" style="margin:.3rem 0 0">${esc(w)}</p>`).join('')}</details>` : ''}
       ${FPl() ? FPl().fatigueBanner(result) : ''}
-      ${topFixCard(an, result)}
-      ${programCard(an)}
-      ${(() => { const f = firstOf(an); return f ? `<div class="row" style="margin-bottom:.5rem"><span class="muted small">First ${esc(exInfo(an.exercise).label.toLowerCase())} check: score ${f.score}</span>${ghostButton(f.id, an.id, '👻 Compare with your first check')}${an.videoId && f.videoId ? `<button type="button" class="btn btn-sm btn-ghost" data-form-sync="${esc(f.id)}:${esc(an.id)}">↔ Rep by rep</button>` : ''}</div>` : ''; })()}
-      ${root.Demo3D && root.Demo3D.supported() ? `<div class="replay-row"><button type="button" class="btn btn-sm replay-3d-btn" data-form-3d="${esc(an.id)}"><span class="cube" aria-hidden="true"></span> 3D replay</button><span class="muted small">Spin your best rep in 3D next to the model rep.</span></div>` : ''}
-      <div class="grid">
+      ${fa}
+      <div class="grid result-hero ${fa ? 'muted-hero' : ''}">
         <section class="card span-7 player-card">${playerCard(an, result)}</section>
-        <section class="card span-5">
+        <div class="span-5 hero-side">
+          ${fa ? '' : `<section class="card score-card">${heroCard(an, result)}</section>`}
+          ${fa ? '' : topFixCard(an, result)}
+        </div>
+      </div>
+      <div class="form-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-form-action="tab" data-ftab="${k}" aria-selected="${k === tab}">${l}${k === 'notes' && an.comments.length ? ` <span class="pill">${an.comments.length}</span>` : ''}</button>`).join('')}</div>
+      ${panel(
+        'checks',
+        `<section class="card span-12">
+          <div class="card-head"><h3>Checks</h3><span class="muted small">${e.gait || e.custom ? 'Across the whole clip' : 'Steadiest frames of each rep, median across reps'}${result.confidenceLevel ? ` · ${esc(result.confidenceLevel)} confidence overall` : ''}${result.coverage != null ? ` · body seen in ${Math.round(result.coverage * 100)}% of frames` : ''}${root.Explain ? root.Explain.btn('confidence') : ''}</span></div>
+          ${accuracyLine(an)}
+          <ul class="list checks">${result.checks.map((c) => checkRow(an, c)).join('')}</ul>
+        </section>
+        ${faultHistoryCard(an)}
+        ${programCard(an)}
+        ${suggestionsCard(an, result)}
+        ${standardsCard(an, result)}`
+      )}
+      ${panel(
+        'charts',
+        `<section class="card span-6">
           <div class="card-head"><h3>You vs target${compareRep ? ` · rep ${compareRep.n}` : ''}</h3>
             <div class="segmented small-seg"><button data-form-action="compare-mode" data-mode="overlay" aria-pressed="${uiState.compareMode === 'overlay'}">Overlay</button><button data-form-action="compare-mode" data-mode="side" aria-pressed="${uiState.compareMode === 'side'}">Side by side</button></div></div>
           <div id="compare">${compareHTML(result, data, compareRep)}</div>
         </section>
-
-        <section class="card span-4 score-card">
-          <div class="readiness">
-            <div class="ring band-${scoreBand(result.score)}" style="--pct:${result.score ?? 0}"><span>${result.score ?? '–'}</span></div>
-            <div><h2>${result.score >= 80 ? 'Great form' : result.score >= 60 ? 'Good, with fixes' : result.score >= 40 ? 'Needs work' : 'Let’s fix this'}</h2>
-              <p class="muted" style="margin:0">${e.custom ? `${fmtT(result.times[result.times.length - 1] || 0)} analysed · ${result.view}-on view` : e.gait ? `${result.cadence ? Math.round(result.cadence) + ' steps/min · ' : ''}${fmtT(result.times[result.times.length - 1] || 0)} analysed` : `${reps.length} rep${reps.length === 1 ? '' : 's'} · ${result.view}-on view`}</p>
-              ${result.strengths && result.strengths.length ? `<p class="small" style="margin:.4rem 0 0">✅ ${esc(result.strengths.slice(0, 3).join(', '))}</p>` : ''}
-              ${scoreChangeLine(an, result)}</div>
-          </div>
-        </section>
-        <section class="card span-8">
-          <div class="card-head"><h3>Checks</h3><span class="muted small">${e.gait || e.custom ? 'Across the whole clip' : 'Median across reps'}${result.confidenceLevel ? ` · ${esc(result.confidenceLevel)} confidence overall` : ''}${result.coverage != null ? ` · body seen in ${Math.round(result.coverage * 100)}% of frames` : ''}${root.Explain ? root.Explain.btn('confidence') : ''}</span></div>
-          ${accuracyLine(an)}
-          <ul class="list checks">${result.checks
-            .map(
-              (c) => `<li class="${c.notMeasured ? 'not-measured' : ''}">${statusDot(c.info ? 'info' : c.notMeasured ? 'na' : c.status)}
-              <div class="main"><strong>${esc(c.label)}</strong>${root.Explain ? root.Explain.btn(`${an.exercise}.${c.id}`) : ''} <span class="muted">· ${esc(c.display || '')}</span>${c.notMeasured ? '' : confBadge(c)}${trustChip(c)}${root.ValidationUI && !c.info ? root.ValidationUI.betaChip(an.exercise, c.id) : ''}
-                <div class="muted small">${c.notMeasured ? `${esc(c.whyNot || '')} Film again with this joint in clear view.` : `Target: ${esc(c.target || '')}${c.reps > 1 && c.off ? ` · ${c.off} of ${c.reps} reps off` : ''}${c.downgraded ? ' · Looked off, but the camera view was unclear. Film again to confirm.' : ''}`}</div></div>${c.info || c.notMeasured ? '' : labelButtons(an, c)}</li>`
-            )
-            .join('')}</ul>
-        </section>
-
-        <section class="card span-12">
+        <section class="card span-6">
           <div class="card-head"><h3>${esc(e.signalLabel)} over time</h3><span class="muted small">Tap the chart to jump there</span></div>
           <div id="form-chart">${chartSVG(result)}</div>
           ${reps.length ? `<div class="rep-strip">${reps.map((r) => `<button class="rep-btn ${repStatus(r)}" data-form-action="rep" data-rep="${r.n}" aria-pressed="${compareRep && compareRep.n === r.n}">Rep ${r.n}<small>${r.score ?? '–'}</small></button>`).join('')}</div>` : ''}
           ${velocityHTML(result)}
           ${barPathHTML(result)}
         </section>
-        ${FPl() ? FPl().timelineCard(result) : ''}
-        ${twoAngleCard(an, result)}
-        ${dataPointsCard(an, result)}
-        ${barTrackCard(an, result)}
-        ${formLoadHTML(an)}
-        ${FPl() ? FPl().refilmCard(result) : ''}
+        ${FPl() ? FPl().timelineCard(result) : ''}`
+      )}
+      ${panel('data', `${twoAngleCard(an, result)}${dataPointsCard(an, result)}${barTrackCard(an, result)}${formLoadHTML(an)}${FPl() ? FPl().refilmCard(result) : ''}`)}
+      ${panel('notes', discussionCards(an, result).replace('class="card span-6"', 'class="card span-12"'))}
+      ${panel(
+        'more',
+        `<section class="card span-12"><div class="card-head"><h3>3D and compare</h3></div>
+          <div class="row" style="gap:.5rem;flex-wrap:wrap">
+          ${root.Demo3D && root.Demo3D.supported() ? `<button type="button" class="btn replay-3d-btn" data-form-3d="${esc(an.id)}"><span class="cube" aria-hidden="true"></span> 3D replay</button>` : ''}
+          ${first ? `${ghostButton(first.id, an.id, '👻 Compare with your first check')}${an.videoId && first.videoId ? `<button type="button" class="btn btn-ghost" data-form-sync="${esc(first.id)}:${esc(an.id)}">↔ Rep by rep</button>` : ''}` : ''}
+          </div>
+          <p class="muted small" style="margin:.5rem 0 0">${first ? `First ${esc(e.label.toLowerCase())} check: score ${first.score}. ` : ''}Spin your best rep in 3D next to the model rep.</p></section>`
+      )}`;
+  }
 
-        ${suggestionsCard(an, result)}
-        ${discussionCards(an, result)}
-      </div>`;
+  // One check: status, value, target, and how sure we are (borderline, standard, agreement).
+  function checkRow(an, c) {
+    const lvl = c.standard && c.standard !== 'standard' ? `<span class="pill std-pill" title="Set by ${c.standard === 'strict' ? 'a stricter' : 'a looser'} standard">${c.standard}</span>` : '';
+    const border = c.borderline ? '<span class="pill warn-soft" title="Just inside the target range: count it as good, but watch it">borderline</span>' : '';
+    return `<li class="${c.notMeasured ? 'not-measured' : ''}">${statusDot(c.info ? 'info' : c.notMeasured ? 'na' : c.status)}
+      <div class="main"><strong>${esc(c.label)}</strong>${root.Explain ? root.Explain.btn(`${an.exercise}.${c.id}`) : ''} <span class="muted">· ${esc(c.display || '')}</span>${c.notMeasured ? '' : confBadge(c)}${border}${lvl}${agreeChip(an, c)}${trustChip(c)}${root.ValidationUI && !c.info ? root.ValidationUI.betaChip(an.exercise, c.id) : ''}
+        <div class="muted small">${c.notMeasured ? `${esc(c.whyNot || '')} Film again with this joint in clear view.` : `Target: ${esc(c.target || '')}${c.reps > 1 && c.off ? ` · ${c.off} of ${c.reps} reps off` : ''}${c.downgraded ? ' · Looked off, but the camera view was unclear. Film again to confirm.' : ''}`}</div></div>${c.info || c.notMeasured ? '' : labelButtons(an, c)}</li>`;
+  }
+
+  // Accuracy shown per check (idea 27): how often a person watching agreed with the camera.
+  function agreeChip(an, c) {
+    const FP = root.FormPro;
+    if (!FP || c.info || c.notMeasured) return '';
+    const g = FP.agreement(analyses(), an.exercise)[c.id];
+    if (!g || g.n < 3) return '';
+    const tone = g.pct >= 85 ? 'good' : g.pct >= 70 ? 'info' : 'warn';
+    return ` <span class="pill ${tone} agree-chip" title="People who watched agreed with the camera on ${g.right} of ${g.n} rated clips">agreed ${g.right}/${g.n}</span>`;
+  }
+
+  // Fault history (idea 23): every check that was ever off for this lift, and which are fixed.
+  function faultHistoryCard(an) {
+    const FP = root.FormPro;
+    if (!FP) return '';
+    const list = FP.faultHistory(analyses().filter((x) => ctx.role() !== 'coach' || x.sharedWithCoach), an.athleteId, an.exercise);
+    if (!list.length) return '';
+    const dot = (st) => `<i class="fh-dot ${st}" title="${st}"></i>`;
+    return `<section class="card span-6"><div class="card-head"><h3>Fault history</h3><span class="muted small">${esc(exInfo(an.exercise).label)}</span></div>
+      <ul class="list fault-hist">${list
+        .map((f) => `<li><div class="main"><strong>${esc(f.label)}</strong> ${f.fixed ? '<span class="pill good">✓ Fixed</span>' : f.open ? '<span class="pill warn">Working on it</span>' : '<span class="pill info">Passed once</span>'}
+          <div class="fh-row">${f.history.slice(-10).map((h) => dot(h.status)).join('')}</div></div></li>`)
+        .join('')}</ul>
+      <p class="hint" style="margin:.3rem 0 0">Oldest to newest. A fault counts as fixed after it passes two checks in a row.</p></section>`;
+  }
+
+  // Coach standards (idea 22): stricter or looser per check, for the team or for this athlete.
+  function standardsCard(an, result) {
+    if (ctx.role() !== 'coach' || solo()) return '';
+    const st = ctx.state();
+    const team = ((st.coach && st.coach.formStandards) || {})[an.exercise] || {};
+    const a = athleteFor(an);
+    const mine = ((a && a.formStandards) || {})[an.exercise] || {};
+    const scope = uiState.stdScope === 'athlete' ? 'athlete' : 'team';
+    const cur = scope === 'team' ? team : mine;
+    const rows = (result.checks || []).filter((c) => !c.info && !c.notMeasured);
+    if (!rows.length) return '';
+    return `<section class="card span-6"><div class="card-head"><h3>Standards</h3>
+        <div class="segmented small-seg"><button data-form-action="std-scope" data-scope="team" aria-pressed="${scope === 'team'}">Whole team</button><button data-form-action="std-scope" data-scope="athlete" aria-pressed="${scope === 'athlete'}">${esc(a ? ctx.athleteName(a).split(' ')[0] : 'Athlete')} only</button></div></div>
+      <p class="small muted" style="margin-top:0">How strict each ${esc(exInfo(an.exercise).label.toLowerCase())} check is. Stricter narrows what counts as good, looser widens it. ${scope === 'athlete' ? 'This athlete’s setting beats the team one.' : 'Applies to every athlete’s checks of this lift.'}</p>
+      <ul class="list std-list">${rows
+        .map((c) => {
+          const v = cur[c.id] || 'standard';
+          return `<li><div class="main"><strong>${esc(c.label)}</strong></div><div class="segmented small-seg">${['strict', 'standard', 'loose'].map((l) => `<button data-form-action="standard" data-check="${esc(c.id)}" data-level="${l}" data-scope="${scope}" aria-pressed="${v === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div></li>`;
+        })
+        .join('')}</ul></section>`;
   }
 
   // "Was this right?" on each check: builds a record of how often the camera agrees with the coach's eye.
@@ -1007,12 +1211,13 @@
     };
   }
 
-  function drawOverlay(player, result, data) {
+  function drawOverlay(player, result, data, opt = {}) {
     const c = player.canvas;
     const dpr = root.devicePixelRatio || 1;
-    const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+    const w = opt.w || Math.round(c.clientWidth * dpr), h = opt.h || Math.round(c.clientHeight * dpr);
     if (!w || !h) return;
     if (c.width !== w || c.height !== h) (c.width = w), (c.height = h);
+    const show = opt.force ? { ghost: true, skeleton: true, barpath: false } : uiState;
     const g = c.getContext('2d');
     g.clearRect(0, 0, w, h);
     const frames = result.framesRef;
@@ -1033,7 +1238,7 @@
       for (let gx = 0; gx < w; gx += w / 16) (g.beginPath(), g.moveTo(gx, 0), g.lineTo(gx, h), g.stroke());
     }
     // Target ghost near the key moment of the current rep (or the key frame for running).
-    if (uiState.ghost) {
+    if (show.ghost) {
       const keyIdx = rep ? rep.key : result.contacts ? nearestContact(result.contacts.near, i) : null;
       if (keyIdx != null && Math.abs(frames[keyIdx].t - t) < 0.35) {
         const ideal = M.idealPose(result, frames[keyIdx], aspect);
@@ -1055,7 +1260,7 @@
         }
       }
     }
-    if (uiState.skeleton) {
+    if (show.skeleton) {
       const J = M.joints(frames[i], result.side, aspect);
       g.lineCap = 'round';
       for (const [a, b] of M.BONES) {
@@ -1095,7 +1300,7 @@
       }
     }
     // Bar path so far in the current rep (or the last 2 s).
-    if (uiState.barpath && result.barPath && result.barPath.path) {
+    if (show.barpath && result.barPath && result.barPath.path) {
       const from = rep ? rep.start : Math.max(0, i - 30);
       g.strokeStyle = '#22d3ee';
       g.lineWidth = lw * 0.8;
@@ -1111,10 +1316,10 @@
       g.stroke();
     }
     // Drawings: saved ones near their timestamp, plus the one being made.
-    const an = byId(active && active.id);
+    const an = opt.force ? null : byId(active && active.id);
     const saved = an ? an.comments.filter((c) => c.drawing && c.t != null && Math.abs(c.t - t) < 0.4) : [];
     for (const c of saved) for (const st of c.drawing) drawStroke(g, st, w, h, lw);
-    if (draw.active) {
+    if (draw.active && !opt.force) {
       for (const st of draw.strokes) drawStroke(g, st, w, h, lw);
       if (draw.current) drawStroke(g, draw.current, w, h, lw);
     }
@@ -1249,7 +1454,11 @@
         const times = result.times || [];
         const player = createPlayer(container, { url, aspect: data.aspect, duration: times[times.length - 1] || an.duration || 1 });
         const prev = playerTime.get(an.id);
+        // Opens paused on the rep that matters most (idea 14).
+        const kt = keyTime(result);
         if (prev) player.seek(prev);
+        else if (kt != null) player.seek(Math.max(0, kt - 0.4));
+        drawFreeze(holder, result, data, url).catch(() => {});
         active = { id: an.id, player, result, data, raf: 0 };
         draw.active = false;
         draw.strokes = [];
@@ -1280,6 +1489,190 @@
       });
   }
 
+  // Video time of the worst rep's key moment (the top fix's rep when there is one).
+  function keyTime(result) {
+    const f = M.topFix ? M.topFix(result) : null;
+    const n = (f && f.rep) || result.keyRep;
+    const rep = (result.reps || []).find((r) => r.n === n);
+    const fr = result.framesRef || [];
+    return rep && fr[rep.key] ? fr[rep.key].t : null;
+  }
+
+  // One video frame as a canvas image (null if the video can't be read here).
+  function grabFrame(url, t, width = 720) {
+    return new Promise((resolve) => {
+      if (!url) return resolve(null);
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      let done = false;
+      const finish = (cv) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        v.removeAttribute('src');
+        v.load();
+        resolve(cv);
+      };
+      const timer = setTimeout(() => finish(null), 8000);
+      v.onloadeddata = () => (v.currentTime = Math.max(0, Math.min(t, (v.duration || t) - 0.05)));
+      v.onseeked = () => {
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = width;
+          cv.height = Math.round((width * v.videoHeight) / v.videoWidth) || Math.round(width * 0.5625);
+          cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+          finish(cv);
+        } catch {
+          finish(null);
+        }
+      };
+      v.onerror = () => finish(null);
+      v.src = url;
+    });
+  }
+
+  /*
+   * Fault freeze-frame (idea 16): the worst rep at its key moment, the skeleton coloured by what's
+   * off, the target pose dashed in green and the joint's angle written on it.
+   */
+  async function renderFreeze(result, data, url, width = 720) {
+    const t = keyTime(result);
+    if (t == null) return null;
+    const frame = await grabFrame(url, t, width);
+    const w = width, h = frame ? frame.height : Math.round(width / (data.aspect || 16 / 9));
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const g = out.getContext('2d');
+    const layer = document.createElement('canvas');
+    drawOverlay({ canvas: layer, video: frame ? {} : null, time: () => t }, result, data, { w, h, force: true });
+    if (frame) {
+      g.drawImage(frame, 0, 0);
+      g.fillStyle = 'rgba(8,10,14,.25)';
+      g.fillRect(0, 0, w, h);
+    }
+    g.drawImage(layer, 0, 0);
+    return out;
+  }
+
+  async function drawFreeze(holder, result, data, url) {
+    const cv = $('canvas[data-freeze]', holder);
+    if (!cv) return;
+    const img = await renderFreeze(result, data, url, 720);
+    if (!img || !cv.isConnected) return cv && cv.closest('figure') && (cv.closest('figure').hidden = !img);
+    cv.width = img.width;
+    cv.height = img.height;
+    cv.getContext('2d').drawImage(img, 0, 0);
+    freezeCache.set(holder.dataset.id, img);
+  }
+  const freezeCache = new Map();
+
+  // ---------- share card (idea 30) ----------
+
+  async function shareCard(an) {
+    if (!active || active.id !== an.id) return;
+    const { result, data } = active;
+    const url = an.videoId ? await ctx.Media.url(an.videoId).catch(() => null) : null;
+    const W = 1080, H = 1350;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0a0f1c');
+    bg.addColorStop(1, '#141032');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    const font = (wt, px, mono) => `${wt} ${px}px ${mono ? "'Geist Mono', ui-monospace, monospace" : "'Geist', system-ui, sans-serif"}`;
+    g.fillStyle = '#7dd3fc';
+    g.font = font(600, 30, true);
+    g.fillText('MOTIQ · FORM CHECK', 72, 96);
+    g.fillStyle = '#ffffff';
+    g.font = font(700, 64);
+    g.fillText(exInfo(an.exercise).label, 72, 176);
+    g.fillStyle = 'rgba(255,255,255,.6)';
+    g.font = font(400, 30);
+    g.fillText(new Date(an.createdAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }), 72, 226);
+    // Score ring.
+    const cx = W - 190, cy = 170, r = 100, sc = result.score ?? 0;
+    g.lineWidth = 22;
+    g.strokeStyle = 'rgba(255,255,255,.12)';
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = sc >= 80 ? '#22d3ee' : sc >= 60 ? '#a78bfa' : '#f59e0b';
+    g.beginPath();
+    g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * sc) / 100);
+    g.stroke();
+    g.fillStyle = '#fff';
+    g.font = font(700, 84, true);
+    g.textAlign = 'center';
+    g.fillText(String(result.score ?? '–'), cx, cy + 28);
+    g.textAlign = 'left';
+    // The freeze-frame.
+    const img = freezeCache.get(an.id) || (await renderFreeze(result, data, url, 936).catch(() => null));
+    let y = 300;
+    if (img) {
+      const iw = W - 144, ih = Math.min(640, Math.round((iw * img.height) / img.width));
+      g.save();
+      g.beginPath();
+      g.roundRect ? g.roundRect(72, y, iw, ih, 28) : g.rect(72, y, iw, ih);
+      g.clip();
+      g.drawImage(img, 72, y, iw, ih);
+      g.restore();
+      y += ih + 60;
+    }
+    const f = M.topFix ? M.topFix(result) : null;
+    const wrap = (txt, x, yy, maxW, lh) => {
+      const words = String(txt).split(' ');
+      let line = '';
+      for (const wd of words) {
+        if (g.measureText(line + wd).width > maxW && line) (g.fillText(line.trim(), x, yy), (yy += lh), (line = ''));
+        line += wd + ' ';
+      }
+      if (line.trim()) g.fillText(line.trim(), x, yy), (yy += lh);
+      return yy;
+    };
+    if (result.strengths && result.strengths.length) {
+      g.fillStyle = '#86efac';
+      g.font = font(600, 34);
+      y = wrap('✓ ' + result.strengths.slice(0, 2).join(' · '), 72, y, W - 144, 46) + 12;
+    }
+    if (f) {
+      g.fillStyle = '#fcd34d';
+      g.font = font(600, 30, true);
+      g.fillText('WORKING ON', 72, y);
+      y += 48;
+      g.fillStyle = '#fff';
+      g.font = font(600, 40);
+      y = wrap(f.title, 72, y, W - 144, 52);
+    }
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.font = font(400, 26, true);
+    g.fillText('getmotiq.app', 72, H - 64);
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    if (!blob) return ctx.toast('Couldn’t make the image on this device.');
+    const file = new File([blob], `motiq-${an.exercise}-${new Date(an.createdAt).toISOString().slice(0, 10)}.png`, { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: `${exInfo(an.exercise).label} form check` });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = file.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    ctx.toast('Image saved');
+  }
+
   function refreshDetail() {
     // Re-render only the analysis body (keeps the page, reloads the player at the same time).
     if (active) playerTime.set(active.id, active.player.time());
@@ -1297,8 +1690,9 @@
     dialog.id = 'analyze-dialog';
     dialog.className = 'wide';
     document.body.append(dialog);
+    // Closing stops the scan, unless it was sent to the background (idea 15).
     dialog.addEventListener('close', () => {
-      if (job) job.abort();
+      if (job && !job.background) job.abort();
     });
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog && !job) dialog.close();
@@ -1306,61 +1700,105 @@
     return dialog;
   }
 
-  function openAnalyze({ exercise = 'squat', videoId = null, view = 'auto', file = null } = {}) {
+  const exChip = (id) => (id === 'auto' ? '<b>✨</b>Auto-detect' : `<b>${M.EXERCISES[id].icon}</b>${esc(M.EXERCISES[id].label)}`);
+
+  /*
+   * Check my form (idea 13): three steps. The exercise comes filled in from wherever it was opened
+   * (or Auto-detect), then record or pick a video, then go. Camera angle, speed and slow motion
+   * sit under "More options" and are set automatically otherwise.
+   */
+  function openAnalyze({ exercise = null, videoId = null, view = 'auto', file = null } = {}) {
+    if (job && job.background) {
+      ctx.toast('A form check is already scanning. It’ll be ready in a moment.');
+      return;
+    }
     const d = ensureDialog();
     const me = ctx.me();
+    const pick = exercise && M.EXERCISES[exercise] ? exercise : 'auto';
     const vids = ctx.state().videos.filter((v) => v.athleteId === me.id).sort((a, b) => b.ts - a.ts);
-    d.innerHTML = `<form id="analyze-form" method="dialog">
-      <div class="row"><h2 style="margin:0">Analyze a video</h2><div class="spacer"></div><button type="button" class="btn btn-sm btn-ghost" data-close aria-label="Close">✕</button></div>
-      <h3 style="margin-top:1rem">1 · Exercise</h3>
-      <div class="exercise-pick">${Object.entries(M.EXERCISES)
-        .map(([id, e]) => `<label class="exercise-opt"><input type="radio" name="exercise" value="${id}" ${id === exercise ? 'checked' : ''}/><span><b>${e.icon}</b>${esc(e.label)}</span></label>`)
-        .join('')}</div>
-      <p class="hint" id="analyze-tip"></p>
-      <p class="hint" id="analyze-setup" style="margin-top:-.25rem"></p>
-      <h3>2 · Video</h3>
-      <div class="row" style="gap:.5rem;flex-wrap:wrap"><button type="button" class="btn btn-sm btn-primary" data-form-action="record-in-app">📷 Record with camera check</button>
-      <label class="file-pick"><input type="file" name="file" accept="video/*" /><span class="btn btn-sm">🎥 Choose a video</span><span class="muted file-name" data-file-name>No video selected</span></label></div>
-      <p class="hint" style="margin-top:.35rem">Recording in the app checks distance, angle, level, light and frame rate first, and remembers your setup so next time matches.</p>
-      ${
-        vids.length
-          ? `<details ${videoId ? 'open' : ''}><summary class="small">…or use one you already uploaded (${vids.length})</summary>
-            <div class="video-pick">${vids
-              .map((v) => `<label class="check"><input type="radio" name="videoId" value="${v.id}" ${v.id === videoId ? 'checked' : ''}/> ${esc(v.caption || v.name)} <span class="muted small">· ${esc(ctx.relTime(v.ts))}</span></label>`)
-              .join('')}</div></details>`
-          : ''
-      }
-      <details${view !== 'auto' ? ' open' : ''}><summary class="small">Camera angle (optional)</summary>
-        <select name="view"><option value="auto">Auto-detect</option><option value="side" ${view === 'side' ? 'selected' : ''}>Side-on</option><option value="front" ${view === 'front' ? 'selected' : ''}>Front-on</option></select></details>
-      <label class="check"><input type="checkbox" name="precise" ${uiState.precise ? 'checked' : ''}/> Precise mode: analyse up to 60 frames a second (slower, best for fast lifts and jumps)</label>
-      ${root.Pose && root.Pose.heavyOk && root.Pose.heavyOk() ? `<label class="check"><input type="checkbox" name="accurate" ${uiState.accurate !== false ? 'checked' : ''}/> Most accurate tracking: the larger pose model (about 30 MB, downloaded once; slower)</label>` : ''}
-      <p class="hint">Runs entirely on this device. Videos up to ${root.Pose ? root.Pose.MAX_SECONDS : 90} s are analysed; for best results keep your whole body in frame with the camera steady.</p>
-      <div id="analyze-progress" hidden><div class="scan-box" aria-hidden="true"><canvas class="scan-canvas"></canvas><i class="scan-line"></i><span class="scan-tag">SCANNING · ON DEVICE</span></div><div class="progress"><i style="width:0%"></i></div><p class="small muted" data-status>Loading the pose model…</p></div>
+    const heavy = root.Pose && root.Pose.heavyOk && root.Pose.heavyOk();
+    d.innerHTML = `<form id="analyze-form" method="dialog" class="check-form">
+      <div class="row"><h2 style="margin:0">Check my form</h2><div class="spacer"></div><button type="button" class="btn btn-sm btn-ghost" data-close aria-label="Close">✕</button></div>
+      <ol class="check-steps">
+        <li><span class="step-n">1</span><div class="step-body"><div class="row" style="gap:.5rem;flex-wrap:wrap"><span class="ex-picked" data-ex-picked>${exChip(pick)}</span><button type="button" class="btn btn-sm btn-ghost" data-ex-change aria-expanded="false">Change</button></div>
+          <div class="ex-picker" data-ex-picker hidden>
+            <input type="text" class="ex-search" placeholder="Search movements" aria-label="Search movements" data-no-draft />
+            <div class="exercise-pick"><label class="exercise-opt"><input type="radio" name="exercise" value="auto" ${pick === 'auto' ? 'checked' : ''}/><span><b>✨</b>Auto-detect</span></label>${Object.entries(M.EXERCISES)
+              .map(([id, e]) => `<label class="exercise-opt" data-ex-name="${esc(e.label.toLowerCase())}"><input type="radio" name="exercise" value="${id}" ${id === pick ? 'checked' : ''}/><span><b>${e.icon}</b>${esc(e.label)}</span></label>`)
+              .join('')}</div></div>
+          <p class="hint" id="analyze-tip" style="margin:.35rem 0 0"></p><div id="analyze-setup"></div></div></li>
+        <li><span class="step-n">2</span><div class="step-body">
+          <div class="row" style="gap:.5rem;flex-wrap:wrap">${root.CamCheck ? '<button type="button" class="btn btn-primary" data-form-action="record-in-app">📷 Record</button>' : ''}
+            <label class="file-pick"><input type="file" name="file" accept="video/*" /><span class="btn">🎥 Choose a video</span></label></div>
+          <p class="small muted file-name" data-file-name style="margin:.35rem 0 0">${root.CamCheck ? 'Record checks distance, angle, level and light first.' : 'No video selected'}</p>
+          <div class="clip-pick" data-clip-pick hidden></div>
+          ${
+            vids.length
+              ? `<details ${videoId ? 'open' : ''}><summary class="small">…or one you already have (${vids.length})</summary>
+                <div class="video-pick">${vids
+                  .map((v) => `<label class="check"><input type="radio" name="videoId" value="${v.id}" ${v.id === videoId ? 'checked' : ''}/> ${esc(v.caption || v.name)} <span class="muted small">· ${esc(ctx.relTime(v.ts))}</span></label>`)
+                  .join('')}</div></details>`
+              : ''
+          }</div></li>
+        <li><span class="step-n">3</span><div class="step-body"><button class="btn btn-primary btn-lg" type="submit">Check my form</button></div></li>
+      </ol>
+      <details class="more-opts"><summary class="small">More options</summary>
+        <label>Camera angle <select name="view"><option value="auto">Auto-detect</option><option value="side" ${view === 'side' ? 'selected' : ''}>Side-on</option><option value="front" ${view === 'front' ? 'selected' : ''}>Front-on</option></select></label>
+        <label>Frames to read <select name="speed"><option value="auto">Automatic</option><option value="precise" ${uiState.speed === 'precise' ? 'selected' : ''}>Every frame (best for fast moves, slower)</option><option value="normal" ${uiState.speed === 'normal' ? 'selected' : ''}>Normal (faster)</option></select></label>
+        <label>Slow motion <select name="slowmo"><option value="auto">Detect automatically</option><option value="1">Normal speed</option><option value="2">2× slow motion</option><option value="4">4× slow motion (120 fps)</option><option value="8">8× slow motion (240 fps)</option></select></label>
+        ${heavy ? `<label class="check"><input type="checkbox" name="accurate" ${uiState.accurate !== false ? 'checked' : ''}/> Most accurate tracking (larger model, about 30 MB once; slower)</label>` : ''}
+        <p class="hint" style="margin:.2rem 0 0">Runs on this device. Up to ${root.Pose ? root.Pose.MAX_SECONDS : 90} s of video is analysed; longer clips let you pick the part.</p>
+      </details>
+      <div id="analyze-progress" hidden><div class="scan-box" aria-hidden="true"><canvas class="scan-canvas"></canvas><i class="scan-line"></i><span class="scan-tag">SCANNING · ON DEVICE</span></div><div class="progress"><i style="width:0%"></i></div>
+        <div class="row" style="gap:.5rem"><p class="small muted" data-status style="margin:0">Loading the pose model…</p><div class="spacer"></div><button type="button" class="btn btn-sm" data-form-action="background">Keep using the app</button></div></div>
       <p class="pain-text small" id="analyze-error" hidden></p>
-      <div class="dialog-actions"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" type="submit">Analyze</button></div>
     </form>`;
     const form = $('#analyze-form', d);
+    const picker = $('[data-ex-picker]', d);
     const syncTip = () => {
-      const e = M.EXERCISES[form.exercise.value];
+      const id = form.exercise.value;
+      $('[data-ex-picked]', d).innerHTML = exChip(id);
+      if (id === 'auto') {
+        $('#analyze-tip', d).textContent = 'Motiq works out the movement from the video, then asks you to confirm it.';
+        $('#analyze-setup', d).innerHTML = '';
+        return;
+      }
+      const e = M.EXERCISES[id];
       $('#analyze-tip', d).textContent = '📱 ' + e.tips;
-            const MU = root.MobilityUI;
+      const MU = root.MobilityUI;
       const v = (e.views || ['side'])[0];
-      const guide = MU && MU.filmDiagram ? `<details class="film-guide-wrap"${uiState.guideOpen ? ' open' : ''}><summary class="small">📐 Where to put the phone</summary><div class="film-guide">${MU.filmDiagram(v, { distance: e.custom === 'sprintstart' ? 9 : e.gait ? 6 : e.custom === 'cut' ? 6 : 3, height: ['pushup', 'bench', 'hipthrust'].includes(form.exercise.value) ? 'knee' : 'hip' })}<p class="small" style="margin:0">${esc(e.views && e.views.length > 1 ? `Best from the ${e.views[0]}. Film from the ${e.views[1]} as well and the app combines both angles into one report.` : `Film from the ${v}.`)} Put the phone on something steady, landscape, with a metre of space above your head and below your feet.</p></div></details>` : '';
-      const demo = root.ExerciseDemo && root.ExerciseDemo.button ? root.ExerciseDemo.button('form', form.exercise.value, '▶ Watch good form') : '';
-      $('#analyze-setup', d).innerHTML = guide + demo + '';
+      const guide = MU && MU.filmDiagram ? `<details class="film-guide-wrap"${uiState.guideOpen ? ' open' : ''}><summary class="small">📐 Where to put the phone</summary><div class="film-guide">${MU.filmDiagram(v, { distance: e.custom === 'sprintstart' ? 9 : e.gait ? 6 : e.custom === 'cut' ? 6 : 3, height: ['pushup', 'bench', 'hipthrust'].includes(id) ? 'knee' : 'hip' })}<p class="small" style="margin:0">${esc(e.views && e.views.length > 1 ? `Best from the ${e.views[0]}. Film from the ${e.views[1]} as well and the app combines both angles into one report.` : `Film from the ${v}.`)} Put the phone on something steady, landscape, with a metre of space above your head and below your feet.</p></div></details>` : '';
+      const demo = root.ExerciseDemo && root.ExerciseDemo.button ? root.ExerciseDemo.button('form', id, '▶ Watch good form') : '';
+      $('#analyze-setup', d).innerHTML = `<div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.3rem">${guide}${demo}</div>`;
     };
     syncTip();
+    $('[data-ex-change]', d).addEventListener('click', (e) => {
+      picker.hidden = !picker.hidden;
+      e.currentTarget.setAttribute('aria-expanded', String(!picker.hidden));
+      if (!picker.hidden) $('.ex-search', picker).focus();
+    });
+    $('.ex-search', picker).addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      $$('[data-ex-name]', picker).forEach((el) => (el.hidden = q && !el.dataset.exName.includes(q)));
+    });
     form.addEventListener('change', (e) => {
-      if (e.target.name === 'exercise') syncTip();
+      if (e.target.name === 'exercise') {
+        syncTip();
+        picker.hidden = true;
+      }
       if (e.target.name === 'file') {
         const f = e.target.files[0];
         form._recorded = null;
+        form._recInfo = null;
         $('[data-file-name]', form).textContent = f ? `${f.name} · ${(f.size / 1e6).toFixed(1)} MB` : 'No video selected';
         $$('input[name=videoId]', form).forEach((r) => (r.checked = false));
+        clipPicker(form, f);
       }
       if (e.target.name === 'videoId') {
         form.file.value = '';
+        form._recorded = null;
         $('[data-file-name]', form).textContent = 'No video selected';
+        clipPicker(form, null);
       }
     });
     d.addEventListener('click', (e) => {
@@ -1382,9 +1820,42 @@
       } catch {}
       if (!set) form._recorded = file;
       $('[data-file-name]', form).textContent = `Shared to Motiq · ${file.name} · ${(file.size / 1e6).toFixed(1)} MB`;
+      clipPicker(form, file);
     }
     // Warm up the model while the athlete picks a video.
     if (root.Pose) root.Pose.preload().catch(() => {});
+  }
+
+  // Long clips (idea 24): pick which part to analyse instead of only the first 90 seconds.
+  function clipPicker(form, file) {
+    const box = $('[data-clip-pick]', form);
+    form._window = null;
+    box.hidden = true;
+    box.innerHTML = '';
+    if (!file || !root.FormPro) return;
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.muted = true;
+    const url = URL.createObjectURL(file);
+    const done = () => URL.revokeObjectURL(url);
+    v.onloadedmetadata = () => {
+      const dur = v.duration;
+      done();
+      const max = root.Pose ? root.Pose.MAX_SECONDS : 90;
+      if (!isFinite(dur) || dur <= max || !form.isConnected) return;
+      const show = (start) => {
+        const w = root.FormPro.clipWindow(dur, start, max);
+        form._window = w;
+        $('[data-clip-label]', box).textContent = `${fmtT(w.start)} – ${fmtT(w.end)}`;
+      };
+      box.innerHTML = `<p class="small" style="margin:.3rem 0">This video is ${fmtT(dur)} long. Motiq checks ${max} seconds of it: slide to the part with your set.</p>
+        <div class="row" style="gap:.5rem"><input type="range" min="0" max="${Math.floor(dur - max)}" step="1" value="0" data-clip-start aria-label="Start of the part to check" style="flex:1"/><strong class="num" data-clip-label></strong></div>`;
+      box.hidden = false;
+      $('[data-clip-start]', box).addEventListener('input', (e) => show(Number(e.target.value)));
+      show(0);
+    };
+    v.onerror = done;
+    v.src = url;
   }
 
   // A video recorded with the camera check goes in as if it had been picked.
@@ -1394,6 +1865,7 @@
     const file = new File([blob], `form-check-${Date.now()}.${ext}`, { type: blob.type || 'video/webm' });
     form._recorded = file;
     form._recInfo = info;
+    form._window = null;
     try {
       const dt = new DataTransfer();
       dt.items.add(file);
@@ -1401,23 +1873,51 @@
     } catch {}
     $$('input[name=videoId]', form).forEach((r) => (r.checked = false));
     $('[data-file-name]', form).textContent = `Recorded in the app · ${Math.round(info.seconds || 0)} s${info.fps ? ` · ${Math.round(info.fps)} fps` : ''}`;
-    if (info.fps >= 50 && form.precise) form.precise.checked = true;
+    clipPicker(form, null);
+  }
+
+  // ---------- background scan (idea 15) ----------
+
+  function scanPill(html, { id = null, tone = '' } = {}) {
+    let el = document.getElementById('scan-pill');
+    if (!html) return el && el.remove();
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'scan-pill';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.append(el);
+    }
+    el.className = `scan-pill ${tone}`;
+    el.innerHTML = html;
+    if (id) el.dataset.formOpen = id;
+    else delete el.dataset.formOpen;
+  }
+
+  function toBackground() {
+    if (!job) return;
+    job.background = true;
+    if (dialog && dialog.open) dialog.close();
+    scanPill(`<span class="scan-dot"></span><span data-pill-text>Checking your form…</span>`);
+    ctx.toast('Keep going. Motiq will tell you when your form check is ready.');
   }
 
   async function runAnalysis(form) {
     const file = form.file.files[0] || form._recorded || null;
-    uiState.precise = !!(form.precise && form.precise.checked);
+    const speed = form.speed ? form.speed.value : 'auto';
+    uiState.speed = speed;
     uiState.accurate = !!(form.accurate && form.accurate.checked);
     const picked = form.querySelector('input[name=videoId]:checked');
-    const exercise = form.exercise.value;
+    let exercise = form.exercise.value;
     const view = form.view.value;
+    const slowmo = form.slowmo ? form.slowmo.value : 'auto';
     const errEl = $('#analyze-error', form);
     const showError = (msg) => {
       errEl.hidden = false;
       errEl.textContent = msg;
     };
     errEl.hidden = true;
-    if (!file && !picked) return showError('Choose a video first.');
+    if (!file && !picked) return showError('Record or choose a video first.');
     if (!root.Pose) return showError('Pose detection is not available in this browser.');
     const prog = $('#analyze-progress', form);
     const bar = $('.progress i', prog);
@@ -1428,47 +1928,99 @@
     const me = ctx.me();
     const controller = new AbortController();
     job = controller;
+    const say = (txt) => {
+      status.textContent = txt;
+      const p = document.querySelector('#scan-pill [data-pill-text]');
+      if (p) p.textContent = txt;
+    };
     try {
       let videoId = picked ? picked.value : null;
+      const label = exercise === 'auto' ? 'Form check' : `${M.EXERCISES[exercise].label} form check`;
       if (file) {
-        status.textContent = 'Saving video…';
-        const meta = await ctx.storeVideo(file, me.id, { caption: `${M.EXERCISES[exercise].label} form check` });
+        say('Saving video…');
+        const meta = await ctx.storeVideo(file, me.id, { caption: label });
         if (!meta) throw new Error('Could not save the video.');
         videoId = meta.id;
         ctx.save();
       }
       const url = await ctx.Media.url(videoId);
       if (!url) throw new Error('That video isn’t available on this device.');
-      status.textContent = 'Loading the pose model…';
+      // Best settings automatically (idea 10): fast movements and high frame rates read every frame.
+      const recFps = form._recInfo && form._recInfo.fps;
+      const auto = root.FormPro ? root.FormPro.autoSettings({ exercise: exercise === 'auto' ? null : exercise, fps: recFps, heavyOk: uiState.accurate }) : { precise: false };
+      const precise = speed === 'precise' || (speed === 'auto' && auto.precise);
+      const win = form._recInfo && form._recInfo.trim ? form._recInfo.trim : form._window && form._window.long ? form._window : null;
+      say('Loading the pose model…');
       const data = await root.Pose.detect(url, {
         signal: controller.signal,
-        precise: uiState.precise,
+        precise,
         accurate: uiState.accurate,
-        // Auto-trim (idea 31): analyse only the part of an in-app recording where you moved.
-        ...(form._recInfo && form._recInfo.trim ? { start: form._recInfo.trim.start, end: form._recInfo.trim.end } : {}),
+        type: file ? file.type : '',
+        // Auto-trim (idea 31) for in-app recordings, or the part picked from a long clip (idea 24).
+        ...(win ? { start: win.start, end: win.end } : {}),
         onProgress: (f, seen) => {
           bar.style.width = `${Math.round(f * 100)}%`;
-          scanDraw(prog, seen);
-          status.textContent = `Tracking your movement… ${Math.round(f * 100)}%`;
+          if (!controller.background) scanDraw(prog, seen);
+          say(`Tracking your movement… ${Math.round(f * 100)}%`);
         },
       });
       if (data.frames.length < 5) throw new Error('No person was detected. Make sure your whole body is in frame and well lit.');
-      const an = ctx.C.normalizeAnalysis({ athleteId: me.id, videoId, exercise, view, aspect: data.aspect, duration: data.duration, seenByAthlete: true, source: form._recorded ? 'camera' : 'upload', fps: (form._recInfo && form._recInfo.fps) || data.fps, model: data.model, trim: form._recInfo && form._recInfo.trim, timing: { fps: data.timing && data.timing.fps, dropped: (form._recInfo && form._recInfo.dropped != null ? form._recInfo.dropped : data.timing && data.timing.dropped) || 0, blur: root.CameraPlus ? root.CameraPlus.blur(data.frames).share : null, real: !!data.realTimes }, sharedWithCoach: !!(me.privacy && me.privacy.autoShareForm), seenByCoach: false });
+      // Exercise auto-detect (idea 12): best guess now, confirmed on the result page.
+      let guess = null;
+      if (exercise === 'auto') {
+        let g = M.guessExercise(data.frames, data.aspect);
+        if (!g.length) throw new Error('Couldn’t tell which movement this is. Pick the exercise and try again.');
+        // A close guess that finds no reps is the wrong one: take the next that reads cleanly.
+        const reads = (id) => {
+          try {
+            return !M.analyze(data.frames, { exercise: id, aspect: data.aspect, view }).error;
+          } catch {
+            return false;
+          }
+        };
+        const ok = g.slice(0, 3).find((x) => reads(x.id));
+        if (ok) g = [ok, ...g.filter((x) => x !== ok)];
+        exercise = g[0].id;
+        guess = { ids: g.map((x) => x.id), confirmed: false };
+      }
+      const scale = Number(slowmo) > 1 ? Number(slowmo) : null;
+      const an = ctx.C.normalizeAnalysis({ athleteId: me.id, videoId, exercise, view, aspect: data.aspect, duration: data.duration, seenByAthlete: !controller.background, source: form._recorded ? 'camera' : 'upload', fps: recFps || data.fps, model: data.model, trim: win ? { start: win.start, end: win.end } : null, guess, timeScale: scale, slowMoNo: slowmo === '1', timing: { fps: data.timing && data.timing.fps, dropped: (form._recInfo && form._recInfo.dropped != null ? form._recInfo.dropped : data.timing && data.timing.dropped) || 0, blur: root.CameraPlus ? root.CameraPlus.blur(data.frames).share : null, real: !!data.realTimes }, sharedWithCoach: !!(me.privacy && me.privacy.autoShareForm), seenByCoach: false });
       await ctx.Media.putPoses(an.id, { frames: data.frames, aspect: data.aspect, width: data.width, height: data.height });
       frameCache.set(an.id, { frames: data.frames, aspect: data.aspect });
-      storeSummary(an, computeResult(an, { frames: data.frames, aspect: data.aspect }));
+      let result = computeResult(an, { frames: data.frames, aspect: data.aspect });
+      // Slow motion (idea 7): fix the clock when it's clear, ask when it isn't.
+      if (slowmo === 'auto' && M.slowMotionGuess) {
+        const g = M.slowMotionGuess(result);
+        if (g && g.sure) (an.timeScale = g.scale), (result = computeResult(an, { frames: data.frames, aspect: data.aspect }));
+        else if (g) an.slowMoAsk = g.scale;
+      }
+      storeSummary(an, result);
       ctx.state().analyses.push(an);
       ctx.save();
+      const bg = controller.background;
       job = null;
-      form.closest('dialog').close();
-      ctx.toast(an.score != null ? `Analysis ready · score ${an.score}` : 'Analysis ready');
-      ctx.go('form', an.id);
+      if (form.closest('dialog') && form.closest('dialog').open) form.closest('dialog').close();
+      const shaky = root.FormPro && root.FormPro.filmAgain(result);
+      const msg = shaky ? 'Form check ready · the camera didn’t see enough, see why' : an.score != null ? `Form check ready · score ${an.score}` : 'Form check ready';
+      if (bg) {
+        scanPill(`<span>✓ ${esc(msg)}</span><b>View</b>`, { id: an.id, tone: 'done' });
+        setTimeout(() => {
+          const el = document.getElementById('scan-pill');
+          if (el && el.dataset.formOpen === an.id) el.remove();
+        }, 20000);
+        ctx.renderChrome && ctx.renderChrome();
+      } else {
+        ctx.toast(msg);
+        ctx.go('form', an.id);
+      }
     } catch (err) {
+      const bg = controller.background;
       job = null;
       submit.disabled = false;
       prog.hidden = true;
-      if (err && err.name === 'AbortError') return;
+      if (err && err.name === 'AbortError') return scanPill(null);
       showError(err && err.message ? err.message : 'Something went wrong while analysing.');
+      if (bg) scanPill(`<span>Form check didn’t finish</span><b>See why</b>`, { tone: 'bad' }), (document.getElementById('scan-pill').dataset.formRetry = '1');
     }
   }
 
@@ -1825,17 +2377,90 @@
       $$('[data-draw-color]').forEach((b) => b.setAttribute('aria-pressed', String(b === sw)));
       return;
     }
+    const retry = e.target.closest('#scan-pill[data-form-retry]');
+    if (retry) {
+      retry.remove();
+      if (dialog) dialog.showModal();
+      return;
+    }
     const open = e.target.closest('[data-form-open]');
     if (open) {
       uiState.compareRep = null;
+      if (open.id === 'scan-pill') open.remove();
       return ctx.go('form', open.dataset.formOpen);
     }
     const el = e.target.closest('[data-form-action]');
     if (!el) return;
     const an = active ? byId(active.id) : null;
     switch (el.dataset.formAction) {
-      case 'new':
-        return openAnalyze({ exercise: el.dataset.exercise || 'squat' });
+      case 'new': {
+        const other = document.querySelector('dialog[open]:not(#analyze-dialog)');
+        if (other) other.close();
+        return openAnalyze({ exercise: el.dataset.exercise || null });
+      }
+      case 'background':
+        return toBackground();
+      case 'tab': {
+        uiState.tab = el.dataset.ftab;
+        $$('[data-form-action=tab]').forEach((b) => b.setAttribute('aria-selected', String(b === el)));
+        $$('[data-tab-panel]').forEach((p) => (p.hidden = p.dataset.tabPanel !== uiState.tab));
+        return;
+      }
+      case 'guess': {
+        if (!an) return;
+        if (an.exercise !== el.dataset.ex) an.exercise = el.dataset.ex;
+        an.guess = { ...(an.guess || { ids: [] }), confirmed: true };
+        uiState.compareRep = null;
+        ctx.save();
+        return refreshDetail();
+      }
+      case 'guess-other': {
+        const sel = $('[data-form-field=exercise]');
+        const menu = sel && sel.closest('details');
+        if (menu) (menu.open = true), sel.focus();
+        return;
+      }
+      case 'slowmo': {
+        if (!an) return;
+        const x = Number(el.dataset.scale);
+        an.slowMoAsk = null;
+        if (x > 1) an.timeScale = x;
+        else an.slowMoNo = true;
+        ctx.save();
+        return refreshDetail();
+      }
+      case 'anyway':
+        if (an) uiState.anyway = an.id;
+        return refreshDetail();
+      case 'share-card':
+        if (an) shareCard(an).catch(() => ctx.toast('Couldn’t make the image.'));
+        return;
+      case 'std-scope':
+        uiState.stdScope = el.dataset.scope;
+        return refreshDetail();
+      case 'standard': {
+        if (!an || ctx.role() !== 'coach') return;
+        const st = ctx.state();
+        const lvl = el.dataset.level;
+        const put = (obj) => {
+          const ex = Object.fromEntries(Object.entries((obj || {})[an.exercise] || {}).filter(([k]) => k !== el.dataset.check));
+          if (!(lvl === 'standard' && el.dataset.scope === 'team')) ex[el.dataset.check] = lvl;
+          const rest = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => k !== an.exercise));
+          return Object.keys(ex).length ? { ...rest, [an.exercise]: ex } : rest;
+        };
+        if (el.dataset.scope === 'athlete') {
+          const a = athleteFor(an);
+          if (!a) return;
+          a.formStandards = put(a.formStandards);
+        } else st.coach = { ...(st.coach || {}), formStandards: put(st.coach && st.coach.formStandards) };
+        ctx.save();
+        return refreshDetail();
+      }
+      case 'recheck-off': {
+        const x = byId(el.dataset.id);
+        if (x) (x.recheckOff = true), ctx.save(), ctx.render();
+        return;
+      }
       case 'analyze-video': {
         const openDialog = document.querySelector('dialog[open]');
         if (openDialog) openDialog.close();
@@ -1861,6 +2486,9 @@
       case 'show-fix': {
         // Side by side with the target, on the rep that shows the problem, with the video paused there.
         uiState.compareMode = 'side';
+        uiState.tab = 'charts';
+        $$('[data-form-action=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ftab === 'charts')));
+        $$('[data-tab-panel]').forEach((p) => (p.hidden = p.dataset.tabPanel !== 'charts'));
         $$('[data-form-action=compare-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === 'side')));
         const btn = $(`.rep-strip [data-form-action=rep][data-rep="${el.dataset.rep}"]`);
         if (btn) btn.click();
@@ -2003,7 +2631,8 @@
         const form = document.getElementById('analyze-form');
         if (!form || !root.CamCheck) return;
         const ex = form.exercise.value;
-        root.CamCheck.open({ exercise: ex, view: form.view.value, title: `${M.EXERCISES[ex].label} · camera check`, onVideo: (blob, info) => attachRecording(form, blob, info) });
+        const auto = ex === 'auto';
+        root.CamCheck.open({ exercise: auto ? 'squat' : ex, view: form.view.value, title: auto ? 'Camera check' : `${M.EXERCISES[ex].label} · camera check`, ...(auto ? { free: true } : {}), onVideo: (blob, info) => attachRecording(form, blob, info) });
         return;
       }
       case 'setup-check': {
@@ -2057,7 +2686,14 @@
     }
     if (t.dataset.formField && active) {
       const an = byId(active.id);
-      an[t.dataset.formField] = t.value;
+      if (t.dataset.formField === 'timeScale') {
+        const x = Number(t.value);
+        an.timeScale = x > 1 ? x : null;
+        if (x <= 1) an.slowMoNo = true;
+        an.slowMoAsk = null;
+      } else an[t.dataset.formField] = t.value;
+      // Changing the exercise by hand is a confirmation too.
+      if (t.dataset.formField === 'exercise' && an.guess) an.guess = { ...an.guess, confirmed: true };
       uiState.compareRep = null;
       ctx.save();
       refreshDetail();
@@ -2139,5 +2775,5 @@
     uiState.compareRep = null;
   }
 
-  root.FormUI = { ghostButton, openGhost, init, listView, detailView, athleteCard, messageCard, unseenCount, mount, openAnalyze, clearCaches };
+  root.FormUI = { isCoach: () => !!ctx && ctx.role() === 'coach', ghostButton, openGhost, init, todayTile, recheckCard, listView, detailView, athleteCard, messageCard, unseenCount, mount, openAnalyze, clearCaches };
 })(window);
