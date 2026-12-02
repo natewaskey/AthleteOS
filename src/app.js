@@ -33,7 +33,7 @@
     { id: 'help', label: 'Help & FAQ', icon: 'help', routes: ['help'] },
   ];
   // Routes reachable from buttons but not listed in a section.
-  const HIDDEN_ROUTES = ['records', 'org', 'trust'];
+  const HIDDEN_ROUTES = ['records', 'org', 'trust', 'admin'];
   const ICONS = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     dumbbell: '<path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/>',
@@ -874,6 +874,10 @@
         </section>`;
     },
 
+    admin() {
+      return window.AdminUI ? AdminUI.view() : '';
+    },
+
     settings() {
       const a = me();
       return `<h1 class="page-title">Settings</h1>
@@ -910,6 +914,7 @@
           ${window.Legal ? Legal.trustCard() : ''}
           ${window.Plans ? Plans.card() : ''}
           ${window.Beta ? Beta.card() : ''}
+          ${window.AdminUI ? AdminUI.card() : ''}
           ${window.Wearables ? Wearables.devicesCard() : ''}
           ${window.CloudUI ? window.CloudUI.card() : ''}
           ${modeCard()}
@@ -1182,6 +1187,10 @@
       return window.TeamPlusUI ? TeamPlusUI.orgView() : '';
     },
 
+    admin() {
+      return window.AdminUI ? AdminUI.view() : '';
+    },
+
     trust() {
       return window.Legal ? Legal.trustView() : '';
     },
@@ -1283,6 +1292,7 @@
           ${window.Legal ? Legal.trustCard() : ''}
           ${window.Plans ? Plans.card() : ''}
           ${window.Beta ? Beta.card() : ''}
+          ${window.AdminUI ? AdminUI.card() : ''}
           <section class="card span-6"><div class="card-head"><h3>Roster</h3></div>
             <ul class="list">${state.athletes
               .map(
@@ -2815,6 +2825,7 @@
   if (window.BuilderPlusUI) BuilderPlusUI.init(shared);
   if (window.FormPlus) FormPlus.init(shared);
   if (window.TeamPlusUI) TeamPlusUI.init(shared);
+  if (window.AdminUI) AdminUI.init(shared);
   if (window.WorkbookUI) WorkbookUI.init(shared);
   if (window.MeasureUI) MeasureUI.init(shared);
   if (window.PilotUI)
@@ -2883,7 +2894,8 @@
       },
       // Whether Claude is switched on for the team changes what the AI buttons say.
       onAI: () => state.mode != null && render(),
-      onStatus: () => {
+      onStatus: (st) => {
+        if (window.AdminUI) AdminUI.onStatus(st);
         CloudUI.refresh();
         if (window.Shell) Shell.updateSync();
       },

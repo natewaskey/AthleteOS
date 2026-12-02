@@ -3649,3 +3649,23 @@ a.more-item { text-decoration: none; color: inherit; }
 .top-fix-tag { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--bad); }
 .top-fix:not(.bad) .top-fix-tag { color: var(--warn); }
 .top-fix-cue { font-size: 1.05rem; margin: 0.4rem 0 0; }
+
+/* ---------- Admin (Motiq 1.6, admin-ui.js) ---------- */
+.admin-tabs { margin: 0.6rem 0 0.9rem; }
+.admin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }
+.admin-tile { margin: 0; padding: 0.8rem 0.9rem; }
+.admin-search { width: 100%; max-width: 420px; margin: 0.2rem 0 0.4rem; }
+.admin-table td .admin-actions { gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
+.admin-table .mono, .admin-table td.mono { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.admin-bars { display: flex; align-items: flex-end; gap: 0.35rem; height: 140px; padding-top: 0.4rem; }
+.admin-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+.admin-bar span { display: block; width: 100%; max-width: 28px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.admin-bar em { font-style: normal; font-size: 0.72rem; color: var(--text); order: -1; margin-bottom: 0.15rem; }
+.admin-bar small { font-size: 0.65rem; color: var(--muted); margin-top: 0.2rem; white-space: nowrap; }
+.admin-list .admin-item { display: flex; gap: 0.6rem; align-items: flex-start; }
+.admin-list .admin-item .main { flex: 1; min-width: 0; }
+.admin-item.done { opacity: 0.55; }
+.admin-pre { white-space: pre-wrap; word-break: break-word; font-size: 0.75rem; max-height: 320px; overflow: auto; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem; }
+.admin-mini { margin: 0.2rem 0 0.5rem; padding-left: 1.1rem; }
+.admin-banner { margin: 0.6rem 0 0.9rem; }
+@media (max-width: 640px) { .admin-bar small { display: none; } }

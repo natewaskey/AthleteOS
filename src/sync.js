@@ -716,6 +716,23 @@
     notify();
     return files.length;
   }
+  // Admin deletes (admin-ui.js): remove these Storage paths, 100 at a time.
+  async function removeMedia(paths) {
+    if (!enabled() || !mem.auth || !paths || !paths.length) return 0;
+    await freshToken();
+    const H = { apikey: CFG.key, Authorization: `Bearer ${mem.auth.access_token}`, 'Content-Type': 'application/json' };
+    for (let i = 0; i < paths.length; i += 100) {
+      const r = await fetch(`${CFG.url}/storage/v1/object/media`, { method: 'DELETE', headers: H, body: JSON.stringify({ prefixes: paths.slice(i, i + 100) }) });
+      if (!r.ok) throw new Error(`Couldn’t remove the videos (${r.status}). Nothing else was deleted.`);
+    }
+    return paths.length;
+  }
+  // Invite-only (Motiq 1.6). access(): may this account use Motiq? publicConfig(): is invite-only on (no login needed).
+  const access = () => http('/rest/v1/rpc/my_access', { method: 'POST', body: {} });
+  async function publicConfig() {
+    const rows = await http('/rest/v1/app_config?select=invite_only', { auth: false });
+    return rows && rows[0] ? rows[0] : { invite_only: false };
+  }
   async function redeemPilot(code) {
     return http('/rest/v1/rpc/redeem_beta', { method: 'POST', body: { c: code } });
   }
@@ -723,5 +740,5 @@
   // Signed-in REST call against this project (tables, RPCs, edge functions): api('/rest/v1/...', { method, body }).
   const api = (path, opts) => http(path, opts);
 
-  root.Cloud = { init, api, mediaPath, uploadMedia, downloadMedia, status, signUp, signIn, signInWithGoogle, hasProvider, guardianCode, guardianLookup, guardianSet, myChildren, awaitingParent, signOut, resetPassword, updatePassword, skipRecovery, memberships, resume, createTeam, joinTeam, claimNewAthlete, inviteCode, logins, newCodes, leaveTeam, syncNow, changed, aiAuth, team: () => mem.team || null, consentsMap, coachParentCode, attestConsent, deleteTeam, redeemPilot, enabled, aiAvailable: () => aiReady !== false, checkAI };
+  root.Cloud = { init, api, mediaPath, uploadMedia, downloadMedia, removeMedia, access, publicConfig, status, signUp, signIn, signInWithGoogle, hasProvider, guardianCode, guardianLookup, guardianSet, myChildren, awaitingParent, signOut, resetPassword, updatePassword, skipRecovery, memberships, resume, createTeam, joinTeam, claimNewAthlete, inviteCode, logins, newCodes, leaveTeam, syncNow, changed, aiAuth, team: () => mem.team || null, consentsMap, coachParentCode, attestConsent, deleteTeam, redeemPilot, enabled, aiAvailable: () => aiReady !== false, checkAI };
 })(typeof window !== 'undefined' ? window : globalThis);
