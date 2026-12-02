@@ -70,8 +70,9 @@
   function card() {
     if (needsCheck()) check();
     if (!admin || !signedIn()) return '';
-    return `<section class="card span-6 admin-card"><div class="card-head"><h3>Admin</h3><span class="pill info">Only you</span></div>
-      <p class="muted small" style="margin-top:0">Invites, every team and account, parent consent, the waitlist, feedback, error reports and invite codes. Everything you do there is logged.</p>
+    return `<section class="card span-6 admin-card"><div class="card-head"><h3>You’re an admin</h3><span class="pill info">Only you</span></div>
+      <p class="small" style="margin-top:0">Signed in as <strong>${esc(Cloud().status().email)}</strong>. Only admin accounts can see this card or open the Admin page, and every check happens on the server.</p>
+      <p class="muted small">Invites, every team and account, parent consent, the waitlist, feedback, error reports and invite codes. Everything you do there is logged.</p>
       <button class="btn btn-primary btn-sm" data-tab-link="admin">Open admin</button>
     </section>`;
   }

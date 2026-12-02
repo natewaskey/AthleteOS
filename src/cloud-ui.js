@@ -147,10 +147,9 @@
     if (accessFor === who) return access;
     accessFor = who;
     access = null;
-    Cloud()
-      .access()
-      .then((a) => {
-        access = a || { invite_only: false, allowed: true };
+    Promise.all([Cloud().access(), Cloud().api('/rest/v1/rpc/is_admin', { method: 'POST', body: {} }).catch(() => false)])
+      .then(([a, isAdmin]) => {
+        access = { ...(a || { invite_only: false, allowed: true }), admin: isAdmin === true };
         try {
           localStorage.setItem(LOCK_KEY, access.invite_only ? '1' : '0');
         } catch {}
@@ -274,6 +273,7 @@
     const first = (st.name || '').split(' ')[0];
     return `<div class="welcome">
       <h1 class="page-title">${first ? `Welcome, ${esc(first)}` : 'You’re signed in'}</h1>
+      ${acc.admin ? '<p class="banner small admin-note"><strong>You’re an admin.</strong> This account is the only one that can open the Admin page (in Settings once you’re in). Pick how you’ll use Motiq below.</p>' : ''}
       ${shut ? '<p class="banner small invite-note">Motiq is invite-only right now. You can join your team with its code, approve sharing as a parent, or enter an invite code.</p>' : ''}
       <p class="muted">${children && children.length ? 'Manage sharing for your athletes below.' : 'How will you use Motiq?'} · ${esc(st.email)} · <button class="btn-link" data-cloud="sign-out-now">Sign out</button></p>
       ${parentSection()}
