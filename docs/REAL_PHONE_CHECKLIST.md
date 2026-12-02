@@ -35,6 +35,18 @@ Phone: ____________  OS: ________  Date: ________  Version (Settings › About):
 - [ ] Post a quick question; answer it from an athlete phone; the tally updates after sync
 - [ ] Reports: testing report, CSV download opens in a spreadsheet, team PDF prints
 
+## Test group (1.3)
+- [ ] Coach: Team › Test group › Invite athletes: print sheet opens; scan a QR code with a phone camera; it opens Motiq with the code filled in
+- [ ] Parent letter: the parent code in it works for a parent account
+- [ ] "Form on file" for a 13–17 athlete: the coach then sees their data; the athlete sees "Consent form on file (recorded by …)"; the parent can withdraw it
+- [ ] Team quick start for your sport: each position gets its own program; testing day is on the calendar
+- [ ] Athlete: the 3 weekly questions show on Today; answers appear on the coach's Test group page
+- [ ] Reports › Spreadsheet: the .xlsx opens in Excel or Numbers on the phone; filters work
+- [ ] Google Sheets live link: paste the formula in a new sheet; data shows; Turn off link stops it
+- [ ] Measure tools › Phone level on iPhone: Start asks for motion access; phone upright reads about 0°, flat about 90°
+- [ ] Measure tools on a photo: three taps give a sensible knee angle; Save adds it to the athlete's tests
+- [ ] Live coach audio with earbuds: Rep count says each number; Count + cues says one short cue; nothing plays when Off; coach's "Off for the whole team" hides it
+
 ## App shell
 - [ ] Add to home screen; opens full screen
 - [ ] Airplane mode: open the app, log a workout; turn it off; it syncs

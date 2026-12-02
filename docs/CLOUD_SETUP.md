@@ -30,6 +30,21 @@ Supabase dashboard. Nothing here needs a terminal.
 Anyone signed in to a team then gets Claude without adding a key. Usage per team per day is in
 the `ai_usage` table.
 
+## 4. Test group tools (Motiq 1.3, 5 minutes)
+
+1. Re-run all of `supabase/schema.sql` (step 1). It adds the Google Sheets link table, the parent-consent
+   override, the invite-only switch, team deletion and the keep-alive `ping`.
+2. Google Sheets live link (optional): **Edge Functions → Deploy a new function → Via editor**, name it
+   `sheet`, paste `supabase/functions/sheet/index.ts`, deploy, then turn **Verify JWT** off for it
+   (Google Sheets can't sign in; the long random token in the link is the key).
+3. Invite-only pilot (optional): in the SQL Editor run
+   `insert into beta_invites (code, note, max_uses) values ('YOURCODE', 'Test group', 20);` and then
+   `update app_config set pilot_only = true;`. New coaches then need that code to create a team.
+   Athletes still join with your team's codes. Turn it off with `pilot_only = false`.
+4. Keep-alive: nothing to do. `.github/workflows/keep-alive.yml` pings the project every 2 days once
+   it's on the default branch. Check it under the repo's **Actions** tab. GitHub pauses scheduled jobs
+   after 60 days without commits; press **Enable** there if it ever stops.
+
 ## How it works
 
 - **Coach**: Settings → Account & sync → create an account → **Put team online**. This uploads the
