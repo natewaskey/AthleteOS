@@ -941,6 +941,9 @@
       size: Math.max(0, Number(input.size) || 0),
       ts: Number(input.ts) || Date.now(),
       caption: String(input.caption || '').trim().slice(0, 500),
+      // Backup copy in the team's cloud storage (backup.js): its path, or why it isn't there.
+      ...(typeof input.cloud === 'string' && input.cloud.includes('/') ? { cloud: input.cloud.slice(0, 300) } : {}),
+      ...(input.cloudSkip === 'too-large' ? { cloudSkip: 'too-large' } : {}),
     };
   }
 
@@ -969,6 +972,25 @@
    * A saved movement analysis. Pose frames live in IndexedDB under the same id
    * (or are regenerated from `demo` for sample data); this holds the summary and discussion.
    */
+  // { exercise: { checkId: { lo, hi } } } with plain numbers only.
+  function normalizeStandards(raw) {
+    const out = {};
+    for (const [ex, checks] of Object.entries(raw || {}).slice(0, 60)) {
+      if (!checks || typeof checks !== 'object') continue;
+      const c = {};
+      for (const [id, r] of Object.entries(checks).slice(0, 30)) {
+        if (!r || typeof r !== 'object') continue;
+        const lo = r.lo == null || r.lo === '' ? null : Number(r.lo);
+        const hi = r.hi == null || r.hi === '' ? null : Number(r.hi);
+        if ((lo != null && isFinite(lo)) || (hi != null && isFinite(hi))) c[String(id).slice(0, 30)] = { ...(lo != null && isFinite(lo) ? { lo } : {}), ...(hi != null && isFinite(hi) ? { hi } : {}) };
+      }
+      if (Object.keys(c).length) out[String(ex).slice(0, 30)] = c;
+    }
+    return out;
+  }
+
+  const cloudRef = (v) => (typeof v === 'string' && v.includes('/') ? v.slice(0, 300) : v === true ? true : null);
+
   function normalizeAnalysis(input) {
     const checks = Array.isArray(input.checks) ? input.checks : [];
     return {
@@ -1017,7 +1039,9 @@
       barTrack: input.barTrack && Array.isArray(input.barTrack.reps) ? { cmPerPx: Number(input.barTrack.cmPerPx) || null, lost: Math.max(0, Math.round(Number(input.barTrack.lost) || 0)), velocityLoss: input.barTrack.velocityLoss == null ? null : Math.round(Number(input.barTrack.velocityLoss)), reps: input.barTrack.reps.slice(0, 30).map((r) => ({ n: Math.round(Number(r.n) || 0), mcv: +Number(r.mcv || 0).toFixed(2), peak: +Number(r.peak || 0).toFixed(2), rom: Math.round(Number(r.rom) || 0), drift: Math.round(Number(r.drift) || 0) })) } : null,
       pair: input.pair && input.pair.id ? { id: String(input.pair.id), offset: Number(input.pair.offset) || 0, r: input.pair.r == null ? null : Number(input.pair.r) } : null,
       // Copies kept in the team's cloud storage so a coach on another device can replay it.
-      cloud: { video: !!(input.cloud && input.cloud.video), poses: !!(input.cloud && input.cloud.poses) },
+      // Paths are kept (older versions stored only true/false, which lost them on another device).
+      cloud: { video: cloudRef(input.cloud && input.cloud.video), poses: cloudRef(input.cloud && input.cloud.poses) },
+      ...(Number(input.cloudShift) > 0 ? { cloudShift: +Number(input.cloudShift).toFixed(3) } : {}),
     };
   }
 
@@ -1709,7 +1733,16 @@
         role: session.role === 'coach' ? 'coach' : 'athlete',
         athleteId: ids.has(session.athleteId) ? session.athleteId : athletes[0].id,
       },
-      coach: { name: String((raw.coach && raw.coach.name) || '').trim() },
+      coach: {
+        name: String((raw.coach && raw.coach.name) || '').trim(),
+        // A coach's saved equipment setups for the program builder (synced, so every device has them).
+        equipment: (Array.isArray(raw.coach && raw.coach.equipment) ? raw.coach.equipment : [])
+          .filter((x) => x && x.id && Array.isArray(x.equipment))
+          .slice(-12)
+          .map((x) => ({ id: String(x.id).slice(0, 40), name: String(x.name || '').slice(0, 40), equipment: x.equipment.map(String).slice(0, 60) })),
+        // Coach form standards (form checker idea 22): checkId -> { lo?, hi? } per exercise, team-wide.
+        ...(raw.coach && raw.coach.formStandards && typeof raw.coach.formStandards === 'object' ? { formStandards: normalizeStandards(raw.coach.formStandards) } : {}),
+      },
       athletes,
       messages: (Array.isArray(raw.messages) ? raw.messages.map(normalizeMessage) : []).filter((m) => ids.has(m.athleteId)),
       videos: (Array.isArray(raw.videos) ? raw.videos.map(normalizeVideo) : []).filter((v) => ids.has(v.athleteId)),

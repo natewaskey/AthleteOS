@@ -172,14 +172,21 @@
   // ---------- Motiq 1.0: equipment profiles, compare, swaps, share codes, report cards ----------
 
   const BP = () => root.BuilderPlus;
-  // Coaches keep their own saved setups on this device; athletes keep theirs on their profile.
+  // Coaches keep their saved setups on the team (synced); athletes keep theirs on their profile.
+  // Setups saved on a device by older versions move into the team once.
   const COACH_EQUIP = 'motiq:coach-equipment';
   function coachProfiles() {
+    const coach = ctx.state().coach;
+    coach.equipment = coach.equipment || [];
     try {
-      return JSON.parse(localStorage.getItem(COACH_EQUIP) || '[]');
-    } catch {
-      return [];
-    }
+      const old = JSON.parse(localStorage.getItem(COACH_EQUIP) || 'null');
+      if (Array.isArray(old)) {
+        for (const x of old) if (x && x.id && !coach.equipment.some((y) => y.id === x.id)) coach.equipment.push(x);
+        localStorage.removeItem(COACH_EQUIP);
+        ctx.save();
+      }
+    } catch {}
+    return coach.equipment;
   }
   function equipProfilesHTML(f) {
     if (!BP()) return '';
@@ -217,9 +224,7 @@
     else {
       const list = coachProfiles().filter((x) => x.name !== name);
       list.push({ id: 'eq-' + Date.now().toString(36), name: name.slice(0, 40), equipment: form.equipment });
-      try {
-        localStorage.setItem(COACH_EQUIP, JSON.stringify(list.slice(-12)));
-      } catch {}
+      ctx.state().coach.equipment = list.slice(-12);
     }
     ctx.save();
     ctx.toast('Setup saved');

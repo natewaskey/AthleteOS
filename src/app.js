@@ -102,47 +102,15 @@
   function save() {
     store();
     if (window.Cloud) window.Cloud.changed();
-    queueMediaShare();
+    if (window.Backup) Backup.schedule();
   }
 
-  // Copy shared form checks and live sets (video + poses) to cloud storage so the coach can replay them.
-  let mediaTimer = null;
-  let mediaBusy = false;
-  const mediaTried = new Set();
-  function queueMediaShare() {
-    if (!window.Cloud || !window.Cloud.team || !window.Cloud.team() || !window.Media || !Media.share) return;
-    clearTimeout(mediaTimer);
-    mediaTimer = setTimeout(shareMedia, 1500);
-  }
-  async function shareMedia() {
-    if (mediaBusy) return;
-    mediaBusy = true;
-    try {
-      for (const an of state.analyses || []) {
-        if (!an.sharedWithCoach || mediaTried.has(an.id) || (an.cloud && an.cloud.video && an.cloud.poses) || !navigator.onLine) continue;
-        mediaTried.add(an.id);
-        try {
-          const cloud = await Media.share(an);
-          if (cloud && (cloud.video !== (an.cloud || {}).video || cloud.poses !== (an.cloud || {}).poses)) {
-            an.cloud = cloud;
-            store();
-            if (window.Cloud) window.Cloud.changed();
-          }
-        } catch (e) {
-          if (e && /schema\.sql/.test(e.message || '')) break; // bucket not set up yet: try again next session
-        }
-      }
-    } finally {
-      mediaBusy = false;
-    }
-  }
+  // Videos and pose data back up to the cloud (backup.js); a device without the file fetches the cloud copy.
   if (window.Media) {
-    Media.cloudPath = (kind, id) => {
-      const list = state.analyses || [];
-      const an = kind === 'video' ? list.find((x) => x.videoId === id && x.cloud && x.cloud.video) : list.find((x) => x.id === id && x.cloud && x.cloud.poses);
-      return an ? an.cloud[kind] : null;
-    };
+    Media.cloudPath = (kind, id) => (window.Backup ? Backup.cloudPath(state, kind, id, window.Cloud && Cloud.team() ? Cloud.team().id : null) : null);
   }
+  if (window.Backup) Backup.init({ getState: () => state, store: () => store(), changed: () => window.Cloud && window.Cloud.changed() });
+  if (window.Autosave) Autosave.init({ toast: (m) => toast(m) });
 
   function store() {
     try {
@@ -1861,7 +1829,7 @@
   function dataCard() {
     const totals = state.athletes.reduce((t, a) => ((t.w += a.workouts.length), (t.c += a.checkins.length), t), { w: 0, c: 0 });
     return `<section class="card span-6"><div class="card-head"><h3>Data</h3></div>
-      <p class="muted" style="margin-top:0">This prototype stores everything in this browser, videos included. The coach and athlete views share the same data on this device. Real cross-device sharing needs a backend, which is the next step.</p>
+      <p class="muted" style="margin-top:0">${window.Cloud && Cloud.status().signedIn && Cloud.team() ? 'Everything you add saves to your account automatically, about a second after you enter it, videos and form checks included. It stays there until you delete it, and every device you sign in on gets it.' + (window.Backup && Backup.pending() ? ` ${Backup.pending()} file${Backup.pending() === 1 ? ' is' : 's are'} still backing up.` : '') + (window.Backup && Backup.issue() ? ' ' + esc(Backup.issue()) : '') : 'Everything saves on this device as you enter it. Sign in to back it up to your account so it’s on every device and safe if this phone is lost.'}</p>
       <p class="muted">${state.athletes.length} athletes · ${totals.w} workouts · ${totals.c} check-ins · ${state.messages.length} messages · ${state.videos.length} videos</p>
       <div class="row">
         <button class="btn" data-action="export">Export JSON</button>
