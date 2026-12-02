@@ -717,6 +717,11 @@
     { id: 'irNon', name: 'Shoulder internal rotation (other arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
     { id: 'hipIRL', name: 'Hip internal rotation (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
     { id: 'hipIRR', name: 'Hip internal rotation (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
+    // Inclinometer tests for any sport (Measure tools): weight-bearing lunge (shin angle) and straight-leg raise.
+    { id: 'lungeL', name: 'Ankle lunge test, shin angle (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
+    { id: 'lungeR', name: 'Ankle lunge test, shin angle (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
+    { id: 'slrL', name: 'Straight-leg raise (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
+    { id: 'slrR', name: 'Straight-leg raise (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
     // Camera tests (idea 25), experimental. ms is metres per second.
     { id: 'hipSep', name: 'Hip-shoulder separation (camera)', kind: 'power', unit: 'deg', better: 'higher', sport: 'bat', camera: 'hipShoulder' },
     { id: 'strideCam', name: 'Stride length (camera)', kind: 'power', unit: 'dist', better: 'none', sport: 'bat', camera: 'stride' },

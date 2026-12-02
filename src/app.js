@@ -14,7 +14,7 @@
   const ATHLETE_SECTIONS = [
     { id: 'home', label: 'Today', icon: 'home', routes: ['today'] },
     { id: 'train', label: 'Train', icon: 'dumbbell', routes: ['plan', 'calendar', 'history', 'library'], sub: [['plan', 'Plan'], ['calendar', 'Calendar'], ['history', 'History'], ['library', 'Exercises']] },
-    { id: 'form', label: 'Form', icon: 'video', routes: ['form', 'live'] },
+    { id: 'form', label: 'Form', icon: 'video', routes: ['form', 'live', 'measure'] },
     { id: 'recover', label: 'Recover', icon: 'battery', routes: ['recover'] },
     { id: 'progress', label: 'Progress', icon: 'chart', routes: ['progress', 'lifts', 'speed', 'body', 'challenges', 'screen', 'goals', 'summary', 'records'], sub: [['progress', 'Overview'], ['lifts', 'Lifts'], ['speed', 'Speed'], ['body', 'Body'], ['goals', 'Goals'], ['challenges', 'Challenges']] },
     { id: 'wellness', label: 'Wellness', icon: 'heart', routes: ['wellness', 'health'] },
@@ -25,7 +25,7 @@
   const COACH_SECTIONS = [
     { id: 'team', label: 'Team', icon: 'users', routes: ['team', 'body', 'pilot'], sub: [['team', 'Team'], ['pilot', 'Test group']] },
     { id: 'training', label: 'Training', icon: 'dumbbell', routes: ['plan', 'calendar', 'approvals', 'library'], sub: [['plan', 'Plan & library'], ['calendar', 'Calendar'], ['approvals', 'Approvals'], ['library', 'Exercises']] },
-    { id: 'performance', label: 'Performance', icon: 'trophy', routes: ['performance', 'reports', 'challenges', 'screen', 'summary', 'profile'], sub: [['performance', 'Testing'], ['reports', 'Reports'], ['challenges', 'Challenges'], ['screen', 'Movement screens']] },
+    { id: 'performance', label: 'Performance', icon: 'trophy', routes: ['performance', 'reports', 'challenges', 'screen', 'summary', 'profile', 'measure'], sub: [['performance', 'Testing'], ['reports', 'Reports'], ['measure', 'Measure tools'], ['challenges', 'Challenges'], ['screen', 'Movement screens']] },
     { id: 'health', label: 'Health', icon: 'shield', routes: ['health', 'recover'], sub: [['health', 'Injuries'], ['recover', 'Recovery']] },
     { id: 'form', label: 'Form review', icon: 'video', routes: ['form'] },
     { id: 'messages', label: 'Messages', icon: 'chat', routes: ['messages'] },
@@ -804,6 +804,10 @@
       return LiveCam.view(ui.id);
     },
 
+    measure() {
+      return window.MeasureUI ? MeasureUI.view() : '';
+    },
+
     lifts() {
       return window.BuilderPlusUI ? BuilderPlusUI.view(me()) : '';
     },
@@ -1168,6 +1172,10 @@
 
     pilot() {
       return window.PilotUI ? PilotUI.view() : '';
+    },
+
+    measure() {
+      return window.MeasureUI ? MeasureUI.view() : '';
     },
 
     org() {
@@ -1709,6 +1717,7 @@
     Screens.mount();
     if (window.ExerciseDemo && window.ExerciseDemo.mount) window.ExerciseDemo.mount();
     if (window.BodyUI && window.BodyUI.mount) window.BodyUI.mount();
+    if (window.MeasureUI && ui.tab === 'measure') window.MeasureUI.afterRender();
     if (window.Tours) window.Tours.maybeStart(ui.tab, role());
     if (window.Shell) Shell.maybeInstallBanner();
     const th = $('#thread');
@@ -2807,6 +2816,7 @@
   if (window.FormPlus) FormPlus.init(shared);
   if (window.TeamPlusUI) TeamPlusUI.init(shared);
   if (window.WorkbookUI) WorkbookUI.init(shared);
+  if (window.MeasureUI) MeasureUI.init(shared);
   if (window.PilotUI)
     PilotUI.init({
       ...shared,
