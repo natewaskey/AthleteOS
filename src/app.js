@@ -14,7 +14,7 @@
   const ATHLETE_SECTIONS = [
     { id: 'home', label: 'Today', icon: 'home', routes: ['today'] },
     { id: 'train', label: 'Train', icon: 'dumbbell', routes: ['plan', 'calendar', 'history', 'library'], sub: [['plan', 'Plan'], ['calendar', 'Calendar'], ['history', 'History'], ['library', 'Exercises']] },
-    { id: 'form', label: 'Form', icon: 'video', routes: ['form', 'live'] },
+    { id: 'form', label: 'Form', icon: 'video', routes: ['form', 'live', 'measure'] },
     { id: 'recover', label: 'Recover', icon: 'battery', routes: ['recover'] },
     { id: 'progress', label: 'Progress', icon: 'chart', routes: ['progress', 'lifts', 'speed', 'body', 'challenges', 'screen', 'goals', 'summary', 'records'], sub: [['progress', 'Overview'], ['lifts', 'Lifts'], ['speed', 'Speed'], ['body', 'Body'], ['goals', 'Goals'], ['challenges', 'Challenges']] },
     { id: 'wellness', label: 'Wellness', icon: 'heart', routes: ['wellness', 'health'] },
@@ -23,9 +23,9 @@
     { id: 'help', label: 'Help & FAQ', icon: 'help', routes: ['help'] },
   ];
   const COACH_SECTIONS = [
-    { id: 'team', label: 'Team', icon: 'users', routes: ['team', 'body'] },
+    { id: 'team', label: 'Team', icon: 'users', routes: ['team', 'body', 'pilot'], sub: [['team', 'Team'], ['pilot', 'Test group']] },
     { id: 'training', label: 'Training', icon: 'dumbbell', routes: ['plan', 'calendar', 'approvals', 'library'], sub: [['plan', 'Plan & library'], ['calendar', 'Calendar'], ['approvals', 'Approvals'], ['library', 'Exercises']] },
-    { id: 'performance', label: 'Performance', icon: 'trophy', routes: ['performance', 'reports', 'challenges', 'screen', 'summary', 'profile'], sub: [['performance', 'Testing'], ['reports', 'Reports'], ['challenges', 'Challenges'], ['screen', 'Movement screens']] },
+    { id: 'performance', label: 'Performance', icon: 'trophy', routes: ['performance', 'reports', 'challenges', 'screen', 'summary', 'profile', 'measure'], sub: [['performance', 'Testing'], ['reports', 'Reports'], ['measure', 'Measure tools'], ['challenges', 'Challenges'], ['screen', 'Movement screens']] },
     { id: 'health', label: 'Health', icon: 'shield', routes: ['health', 'recover'], sub: [['health', 'Injuries'], ['recover', 'Recovery']] },
     { id: 'form', label: 'Form review', icon: 'video', routes: ['form'] },
     { id: 'messages', label: 'Messages', icon: 'chat', routes: ['messages'] },
@@ -656,7 +656,7 @@
       const a = me();
       const t = today();
       const consentBanner = !solo() && C.needsConsent(a, t) ? `<div class="banner warn" role="note">🔒 You’re under 18, so a parent or guardian needs to approve sharing your data with your coaches. <button class="btn btn-sm" data-tab-link="settings">Set up consent</button></div>` : '';
-      const guide = window.Guide ? Guide.athleteCard(state, a, { team: !solo(), today: t }) : '';
+      const guide = (window.PilotUI ? PilotUI.feedbackCard(a) : '') + (window.Guide ? Guide.athleteCard(state, a, { team: !solo(), today: t }) : '');
       if (!a.workouts.length && !a.checkins.length && !Plan.todayCard(a)) return consentBanner + onboarding(a, guide);
       const checkin = checkinFor(a, t);
       const ready = C.readiness(checkin, a.checkins, a.workouts, t);
@@ -802,6 +802,10 @@
 
     live() {
       return LiveCam.view(ui.id);
+    },
+
+    measure() {
+      return window.MeasureUI ? MeasureUI.view() : '';
     },
 
     lifts() {
@@ -1151,6 +1155,7 @@
 
           <section class="span-12">
             <div class="row" style="margin:.5rem 0 .75rem"><h2 style="margin:0">Roster</h2><div class="spacer"></div>
+              ${window.WorkbookUI ? '<button class="btn btn-sm" data-workbook="quick" title="Last 90 days, every athlete. More options in Reports.">⬇ Export to spreadsheet</button>' : ''}
               <button class="btn btn-sm" data-tab-link="settings">Manage roster</button></div>
             <div class="roster">${statuses.map(rosterCard).join('')}</div>
           </section>
@@ -1163,6 +1168,14 @@
 
     reports() {
       return window.TeamPlusUI ? TeamPlusUI.reportsView() : '';
+    },
+
+    pilot() {
+      return window.PilotUI ? PilotUI.view() : '';
+    },
+
+    measure() {
+      return window.MeasureUI ? MeasureUI.view() : '';
     },
 
     org() {
@@ -1669,6 +1682,9 @@
       return;
     }
     if (window.TeamPlusUI) TeamPlusUI.syncLoad(); // practices and games count toward training load
+    if (window.WorkbookUI && role() === 'coach') WorkbookUI.autoRefresh(); // keeps a Google Sheets live link current
+    // Stricter privacy defaults for under-18s, applied once on the athlete's own device (they can change them).
+    if (window.Pilot && role() === 'athlete' && state.mode !== 'solo' && me() && Pilot.minorDefaults(me(), C.toISODate(new Date()))) save();
     const views = role() === 'coach' ? coachViews : athleteViews;
     const allowed = !!sectionOf(ui.tab) || HIDDEN_ROUTES.includes(ui.tab);
     if (!views[ui.tab] || !allowed) {
@@ -1701,6 +1717,7 @@
     Screens.mount();
     if (window.ExerciseDemo && window.ExerciseDemo.mount) window.ExerciseDemo.mount();
     if (window.BodyUI && window.BodyUI.mount) window.BodyUI.mount();
+    if (window.MeasureUI && ui.tab === 'measure') window.MeasureUI.afterRender();
     if (window.Tours) window.Tours.maybeStart(ui.tab, role());
     if (window.Shell) Shell.maybeInstallBanner();
     const th = $('#thread');
@@ -1755,6 +1772,7 @@
         <option value="imperial" ${units() === 'imperial' ? 'selected' : ''}>Imperial (mi, lb, ft, yd)</option>
         <option value="metric" ${units() === 'metric' ? 'selected' : ''}>Metric (km, kg, m)</option></select></label>
       ${window.Theme ? window.Theme.fields(esc) : ''}
+      ${window.Voice ? (window.Voice.setPolicy(state.policy), window.Voice.settingsHTML(esc)) : ''}
     </div>`;
   }
 
@@ -2797,6 +2815,22 @@
   if (window.BuilderPlusUI) BuilderPlusUI.init(shared);
   if (window.FormPlus) FormPlus.init(shared);
   if (window.TeamPlusUI) TeamPlusUI.init(shared);
+  if (window.WorkbookUI) WorkbookUI.init(shared);
+  if (window.MeasureUI) MeasureUI.init(shared);
+  if (window.PilotUI)
+    PilotUI.init({
+      ...shared,
+      // End of pilot: the team was deleted from the cloud; clear this device too.
+      wipeLocal: () => {
+        state = C.emptyState();
+        save();
+        Media.clear().catch(() => {});
+        Form.clearCaches();
+        Plan.reset();
+        Programs.reset();
+        go(firstTab());
+      },
+    });
   if (window.Legal) Legal.init(shared);
   if (window.Plans) Plans.init(shared);
   if (window.Beta) Beta.init(shared);

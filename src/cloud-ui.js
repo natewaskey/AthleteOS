@@ -107,6 +107,18 @@
 
   // ---------- first run: sign in first, then pick how you use the app ----------
 
+  // Invite sheets link to getmotiq.app/?code=XXXX (QR code). Keep the code until the athlete has an account.
+  const CODE_KEY = 'motiq:join-code';
+  function inviteFromLink() {
+    try {
+      const q = new URLSearchParams(location.search).get('code');
+      if (q && /^[A-Za-z0-9]{4,12}$/.test(q)) sessionStorage.setItem(CODE_KEY, q.toUpperCase());
+      return sessionStorage.getItem(CODE_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
   const SKIP = 'athleteos:skip-login';
   const skipped = () => {
     try {
@@ -178,6 +190,7 @@
           <li><span class="auth-dot">🎯</span><div><strong>Form checker</strong><small>Rep-by-rep feedback from a quick video.</small></div></li>
           <li><span class="auth-dot">👥</span><div><strong>Built for teams</strong><small>Coaches prescribe, athletes train, everything syncs.</small></div></li>
         </ul>
+        ${inviteFromLink() ? `<p class="banner small" style="margin:.5rem 0">You’ve been invited to a team (code <strong>${esc(inviteFromLink())}</strong>). Create an account to join.</p>` : ''}
         <p class="auth-tour small"><a href="welcome.html#demo">▶ Watch the full demo</a> · <a href="welcome.html">See everything Motiq does</a></p>
       </section>
       <section class="auth-panel card">
@@ -223,7 +236,7 @@
           <form data-cloud-form="join" class="join-form">
             ${st.name ? '' : '<input name="name" placeholder="Your name" maxlength="60" required aria-label="Your name"/>'}
             <div class="row" style="flex-wrap:nowrap">
-              <input name="code" placeholder="Code" autocapitalize="characters" maxlength="12" required style="flex:1;min-width:0" aria-label="Team code"/>
+              <input name="code" placeholder="Code" autocapitalize="characters" maxlength="12" required style="flex:1;min-width:0" aria-label="Team code" value="${esc(inviteFromLink())}"/>
               <button class="btn btn-primary" type="submit" ${busy ? 'disabled' : ''}>Join</button>
             </div>
           </form>
@@ -565,7 +578,7 @@
         return run(() => Cloud().resume(m), 'Team opened');
       }
       case 'create-team':
-        return run(() => Cloud().createTeam(s.team.name || 'My team'), 'Team is online. Share the athlete code.');
+        return run(() => createTeamPilot(s.team.name || 'My team'), 'Team is online. Share the athlete code.');
       case 'create-solo':
         return run(() => Cloud().createTeam('', { solo: true, athleteId: ctx.me().id }), 'Your training is backed up');
       case 'sync':
@@ -616,6 +629,9 @@
         const name = (d.name || Cloud().status().name || '').trim();
         const t = await run(async () => {
           const t = await Cloud().joinTeam(d.code);
+          try {
+            sessionStorage.removeItem(CODE_KEY);
+          } catch {}
           // Joined with the team code: they're added to the roster right away under their account name.
           if (t.role === 'athlete' && !t.athleteId) await addSelf(name || Cloud().status().email.split('@')[0], teamSport());
           return t;
@@ -686,9 +702,24 @@
 
   // The sport most of the roster plays (athletes can change theirs in Profile).
   function teamSport() {
+    const ts = ctx.state().team && ctx.state().team.sport;
+    if (ts) return ts; // set by the coach's Team quick start
     const n = {};
     for (const a of ctx.state().athletes) if (a.name && a.sport) n[a.sport] = (n[a.sport] || 0) + 1;
     return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'football';
+  }
+
+  // Invite-only pilot (idea 18): when the server asks for a pilot code, ask once, redeem it and try again.
+  async function createTeamPilot(name, opts) {
+    try {
+      return await Cloud().createTeam(name, opts);
+    } catch (e) {
+      if (!/invite-only/i.test(String(e && e.message))) throw e;
+      const code = root.Dialogs ? await root.Dialogs.prompt('Motiq is invite-only during the test group. Enter the pilot code you were given.', { title: 'Pilot code', placeholder: 'e.g. PILOT2027', required: true, maxlength: 40 }) : null;
+      if (!code) throw new Error('A pilot code is needed to create a team right now.');
+      if (!(await Cloud().redeemPilot(code.trim()))) throw new Error('That pilot code didn’t work (or it’s used up).');
+      return Cloud().createTeam(name, opts);
+    }
   }
 
   // The coach setup wizard just finished: mark this account as that coach and put the team online.
@@ -698,7 +729,7 @@
     if (Cloud().team()) return;
     const s = ctx.state();
     const blank = s.athletes.length === 1 && s.athletes[0].id === 'me' && !s.athletes[0].name;
-    const t = await run(() => Cloud().createTeam(s.team.name || 'My team', { placeholder: blank }), 'Your team is online');
+    const t = await run(() => createTeamPilot(s.team.name || 'My team', { placeholder: blank }), 'Your team is online');
     if (t) ctx.go('team');
   }
 

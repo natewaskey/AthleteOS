@@ -199,6 +199,7 @@
           <label class="check"><input type="checkbox" name="lockPrevention" ${p.lockPrevention !== false ? 'checked' : ''} ${dis}/> <span>Keep injury-prevention exercises in Quick warm-ups</span></label>
           <label>Full prevention warm-ups a week (target) <input type="number" name="preventionPerWeek" min="0" max="7" value="${p.preventionPerWeek ?? 2}" ${dis} style="width:5rem"/></label>
         </fieldset>
+        <label>Live coach audio <select name="liveAudio" ${dis}>${[['choice', 'Each athlete chooses (off until they turn it on)'], ['count', 'Rep count on by default'], ['off', 'Off for the whole team']].map(([k, v]) => `<option value="${k}" ${k === (p.liveAudio || 'choice') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
         ${head ? '<button class="btn" type="submit">Save policy</button>' : ''}
       </form>
       <p class="hint">Roles: the head coach always prescribes. S&amp;C, assistant, athletic trainer and physio prescribe with a verified certification from this list. Dietitians, sports scientists and interns build drafts for approval.</p>
@@ -443,7 +444,7 @@
       const proOn = fd.get('proMode') === 'on';
       const turningOn = proOn && !state().settings.proMode;
       state().settings.proMode = proOn;
-      state().policy = C.normalizePolicy({ prescribingCerts: fd.getAll('cert'), athletePrograms: turningOn && fd.get('athletePrograms') === 'allowed' ? 'approval' : fd.get('athletePrograms'), warmupMin: fd.get('warmupMin'), lockPrevention: fd.get('lockPrevention') === 'on', preventionPerWeek: fd.get('preventionPerWeek') });
+      state().policy = C.normalizePolicy({ prescribingCerts: fd.getAll('cert'), athletePrograms: turningOn && fd.get('athletePrograms') === 'allowed' ? 'approval' : fd.get('athletePrograms'), warmupMin: fd.get('warmupMin'), liveAudio: fd.get('liveAudio'), lockPrevention: fd.get('lockPrevention') === 'on', preventionPerWeek: fd.get('preventionPerWeek') });
       ctx.save();
       ctx.toast('Policy saved');
       ctx.render();

@@ -6,10 +6,22 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.2.1';
+  const VERSION = '1.3.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.3.0',
+      date: '2026-12-02',
+      title: 'Ready for your test group',
+      items: [
+        ['users', 'Test group page', 'Coaches get one place to run a pilot: invites with QR codes, parent consent, a quick start for any sport, weekly feedback and a clean finish.'],
+        ['grid', 'Team spreadsheets', 'Download one Excel file with a summary and every set, form score, jump, sprint and PR, filtered by dates, group or athlete. Or keep a Google Sheet updated with a private link.'],
+        ['target', 'Measure tools', 'Use the phone as a level to measure joint angles, or tap three points on a photo or paused video. Save the number to an athlete’s tests.'],
+        ['play', 'Live coach audio (optional)', 'Rep counts, one short cue per rep and “set done”, through your earbuds. Off until you turn it on; coaches can set a team default.'],
+        ['shield', 'Clearer research grades', 'Each exercise now shows how well it builds what it says, how much it carries over to sport, and how much it matters for your sport.'],
+      ],
+    },
     {
       version: '1.2.1',
       date: '2026-11-30',

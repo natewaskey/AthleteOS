@@ -62,6 +62,11 @@ create table if not exists public.guardian_links (
   created_at timestamptz not null default now(),
   primary key (team_id, athlete_id)
 );
+-- How consent was given (Motiq 1.3). 'parent' = a parent approved from their own account. 'coach' = a coach
+-- recorded that a signed parent consent form is on file (never for under-13s; see coach_attest_consent).
+alter table public.guardian_links add column if not exists method text not null default 'parent';
+alter table public.guardian_links add column if not exists attested_by uuid references auth.users on delete set null;
+alter table public.guardian_links add column if not exists attested_note text not null default '';
 
 -- Claude requests per team per day (written by the claude edge function).
 create table if not exists public.ai_usage (
@@ -97,6 +102,11 @@ returns public.teams language plpgsql security definer set search_path = public 
 declare t teams;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  -- Invite-only pilot (Motiq 1.3, see app_config.pilot_only below).
+  if not is_solo and coalesce((select c.pilot_only from app_config c limit 1), false)
+     and not exists (select 1 from beta_members b where b.user_id = auth.uid()) then
+    raise exception 'Motiq is invite-only right now. Enter your pilot code first.';
+  end if;
   insert into teams (name, solo, created_by) values (coalesce(team_name, ''), is_solo, auth.uid()) returning * into t;
   insert into team_members (team_id, user_id, role, athlete_id) values (t.id, auth.uid(), case when is_solo then 'athlete' else 'coach' end, my_athlete_id);
   return t;
@@ -189,7 +199,8 @@ language sql stable security definer set search_path = public as $$
   where g.code = upper(trim(c)) and auth.uid() is not null
 $$;
 
--- A parent approves (agree = true) or withdraws (agree = false).
+-- A parent approves (agree = true) or withdraws (agree = false). A parent's choice always replaces a
+-- coach-recorded consent.
 create or replace function public.guardian_set(c text, agree boolean, gname text default '') returns void language plpgsql security definer set search_path = public as $$
 declare g guardian_links;
 begin
@@ -198,15 +209,20 @@ begin
   if not found then raise exception 'That parent code didn''t match'; end if;
   if g.guardian is not null and g.guardian <> auth.uid() then raise exception 'Another parent already manages this athlete'; end if;
   if g.athlete_id = my_athlete(g.team_id) then raise exception 'A parent or guardian has to approve this from their own account'; end if;
-  update guardian_links set guardian = auth.uid(), guardian_name = coalesce(nullif(trim(gname), ''), guardian_name),
-    consent_at = case when agree then now() else null end
+  update guardian_links set guardian = auth.uid(), guardian_name = coalesce(nullif(trim(gname), ''), case when method = 'coach' then '' else guardian_name end),
+    consent_at = case when agree then now() else null end, method = 'parent', attested_by = null, attested_note = ''
   where team_id = g.team_id and athlete_id = g.athlete_id;
 end $$;
 
 -- Approval status: coaches see the whole team, an athlete sees their own.
-create or replace function public.consents(t uuid) returns table (athlete_id text, consent_at timestamptz, guardian_name text)
+-- (Motiq 1.3 added method; the drop lets this file re-run over the older version.)
+do $$ begin
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'consents'
+             and pg_get_function_result(p.oid) not like '%method%') then drop function public.consents(uuid); end if;
+end $$;
+create or replace function public.consents(t uuid) returns table (athlete_id text, consent_at timestamptz, guardian_name text, method text)
 language sql stable security definer set search_path = public as $$
-  select g.athlete_id, g.consent_at, g.guardian_name from guardian_links g
+  select g.athlete_id, g.consent_at, g.guardian_name, g.method from guardian_links g
   where g.team_id = t and (my_role(t) = 'coach' or g.athlete_id = my_athlete(t))
 $$;
 
@@ -619,3 +635,90 @@ begin
 end $$;
 revoke all on function public.join_waitlist(text, text, text, text, text, text) from public;
 grant execute on function public.join_waitlist(text, text, text, text, text, text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Motiq 1.3: Google Sheets live link (idea 15). A coach publishes a snapshot of the team's training
+-- data (no wellness, pain or body weight) under a long random token. The "sheet" edge function serves
+-- it as CSV for =IMPORTDATA(). Deleting the row (Turn off link in the app) revokes it at once.
+-- ---------------------------------------------------------------------------------------------
+create table if not exists public.sheet_links (
+  team_id uuid primary key references public.teams on delete cascade,
+  token text unique not null default encode(gen_random_bytes(24), 'hex'),
+  csv text not null default '' check (octet_length(csv) <= 5000000),
+  created_by uuid default auth.uid() references auth.users on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.sheet_links enable row level security;
+drop policy if exists sheet_links_coach on public.sheet_links;
+create policy sheet_links_coach on public.sheet_links for all
+  using (public.my_role(team_id) = 'coach') with check (public.my_role(team_id) = 'coach');
+
+-- ---------------------------------------------------------------------------------------------
+-- Motiq 1.3: test group tools.
+-- ---------------------------------------------------------------------------------------------
+
+-- Keep-alive (idea 17). The free plan pauses a project after about a week with no activity. A GitHub
+-- Action (.github/workflows/keep-alive.yml) calls this every 2 days so a quiet week can't pause the pilot.
+create or replace function public.ping() returns boolean language sql stable as $$ select true $$;
+grant execute on function public.ping() to anon, authenticated;
+
+-- Invite-only pilot (idea 18). While app_config.pilot_only is true, a NEW team can only be made by an
+-- account that entered a pilot code (beta_invites / redeem_beta). Athletes and staff still join existing
+-- teams with the team's codes. create_team (above) checks it. Turn it on:  update app_config set pilot_only = true;
+-- Make a code:  insert into beta_invites (code, note, max_uses) values ('PILOT2027', 'Test group', 20);
+alter table public.app_config add column if not exists pilot_only boolean not null default false;
+
+
+-- Parent consent: how it was given. 'parent' = a parent approved from their own account.
+-- 'coach' = a coach recorded that a signed parent consent form is on file (idea 20 override). Never for
+-- under-13s (COPPA needs verifiable parental consent), logged with who and when, shown to the athlete and
+-- the parent, and the parent can withdraw it with the parent code at any time.
+-- A coach gets (or makes) an athlete's parent code, for invite sheets and "resend to parent".
+create or replace function public.coach_parent_code(t uuid, a text) returns text language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  if my_role(t) is distinct from 'coach' then raise exception 'Only coaches can do this'; end if;
+  insert into guardian_links (team_id, athlete_id) values (t, a) on conflict (team_id, athlete_id) do nothing;
+  select code into c from guardian_links where team_id = t and athlete_id = a;
+  return c;
+end $$;
+grant execute on function public.coach_parent_code(uuid, text) to authenticated;
+
+-- The coach override. agree = false removes a coach-recorded consent (a parent's own approval stays).
+create or replace function public.coach_attest_consent(t uuid, a text, agree boolean, coach_name text default '', note text default '')
+returns void language plpgsql security definer set search_path = public as $$
+declare bd date; age int; g guardian_links;
+begin
+  if my_role(t) is distinct from 'coach' then raise exception 'Only coaches can do this'; end if;
+  begin
+    select (data->>'birthdate')::date into bd from records where team_id = t and coll = 'athletes' and id = a and not deleted;
+  exception when others then bd := null; end;
+  if agree then
+    if bd is null then raise exception 'Add the athlete''s birthday first'; end if;
+    age := extract(year from age(current_date, bd));
+    if age < 13 then raise exception 'Under 13: a parent has to approve from their own account'; end if;
+    if age >= 18 then raise exception 'Adults don''t need parent consent'; end if;
+    insert into guardian_links (team_id, athlete_id) values (t, a) on conflict (team_id, athlete_id) do nothing;
+    select * into g from guardian_links where team_id = t and athlete_id = a;
+    if g.consent_at is not null and g.method = 'parent' then return; end if; -- a parent already approved
+    update guardian_links set consent_at = now(), method = 'coach', attested_by = auth.uid(),
+      attested_note = left(coalesce(note, ''), 300),
+      guardian_name = 'Consent form on file (recorded by ' || coalesce(nullif(left(trim(coach_name), 60), ''), 'your coach') || ')'
+    where team_id = t and athlete_id = a;
+  else
+    update guardian_links set consent_at = null, method = 'parent', attested_by = null, attested_note = '', guardian_name = ''
+    where team_id = t and athlete_id = a and method = 'coach';
+  end if;
+end $$;
+grant execute on function public.coach_attest_consent(uuid, text, boolean, text, text) to authenticated;
+
+-- End of pilot (idea 26): a coach deletes the whole team from the cloud (records, members, invites, parent
+-- links, sheet link). The app removes the team's videos from Storage first.
+create or replace function public.delete_team(t uuid, confirm_name text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if my_role(t) is distinct from 'coach' then raise exception 'Only coaches can delete the team'; end if;
+  if not exists (select 1 from teams where id = t and lower(trim(name)) = lower(trim(confirm_name))) then raise exception 'Type the team name exactly to confirm'; end if;
+  delete from teams where id = t;
+end $$;
+revoke all on function public.delete_team(uuid, text) from public;
+grant execute on function public.delete_team(uuid, text) to authenticated;

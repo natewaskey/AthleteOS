@@ -38,6 +38,16 @@
     webster2018: { author: 'Webster & Hewett', year: 2018, title: 'Meta-analysis of meta-analyses of anterior cruciate ligament injury reduction training programs', journal: 'J Orthop Res', doi: '10.1002/jor.24043', pmid: '29737024', kind: 'meta' },
     malone2019: { author: 'Malone et al.', year: 2019, title: 'Can the workload-injury relationship be moderated by improved strength, speed and repeated-sprint qualities?', journal: 'J Sci Med Sport', doi: '10.1016/j.jsams.2018.01.010', kind: 'cohort' },
 
+    // ---------- added 2026-12-01: change of direction, core, loaded jumps ----------
+    falch2019: { author: 'Nygaard Falch et al.', year: 2019, title: 'Effect of different physical training forms on change of direction ability: a systematic review and meta-analysis', journal: 'Sports Med Open', doi: '10.1186/s40798-019-0223-y', kind: 'meta' },
+    asadi2016: { author: 'Asadi et al.', year: 2016, title: 'The effects of plyometric training on change-of-direction ability: a meta-analysis', journal: 'Int J Sports Physiol Perform', doi: '10.1123/ijspp.2015-0694', kind: 'meta' },
+    prieske2016: { author: 'Prieske et al.', year: 2016, title: 'Neuromuscular and athletic performance following core strength training in elite youth soccer: role of instability', journal: 'Scand J Med Sci Sports', doi: '10.1111/sms.12403', kind: 'rct' },
+    coratella2018: { author: 'Coratella et al.', year: 2018, title: 'Specific adaptations in performance and muscle architecture after weighted jump-squat vs. body mass squat jump training in recreational soccer players', journal: 'J Strength Cond Res', doi: '10.1519/JSC.0000000000002463', kind: 'rct' },
+
+    alAttar2017: { author: 'Al Attar et al.', year: 2017, title: 'Effect of injury prevention programs that include the Nordic hamstring exercise on hamstring injury rates in soccer players: a systematic review and meta-analysis', journal: 'Sports Med', doi: '10.1007/s40279-016-0638-2', kind: 'meta' },
+    rumpf2016: { author: 'Rumpf et al.', year: 2016, title: 'Effect of different sprint training methods on sprint performance over various distances: a brief review', journal: 'J Strength Cond Res', doi: '10.1519/JSC.0000000000001245', kind: 'sr' },
+    milanovic2015: { author: 'Milanović et al.', year: 2015, title: 'Effectiveness of high-intensity interval training (HIT) and continuous endurance training for VO2max improvements: a systematic review and meta-analysis of controlled trials', journal: 'Sports Med', doi: '10.1007/s40279-015-0365-0', kind: 'meta' },
+
     // ---------- baseball and throwing ----------
     fleisig2011: { author: 'Fleisig et al.', year: 2011, title: 'Risk of serious injury for young baseball pitchers: a 10-year prospective study', journal: 'Am J Sports Med', doi: '10.1177/0363546510384224', pmid: '21098816', kind: 'cohort' },
     wilk2011: { author: 'Wilk et al.', year: 2011, title: 'Correlation of glenohumeral internal rotation deficit and total rotational motion to shoulder injuries in professional baseball pitchers', journal: 'Am J Sports Med', doi: '10.1177/0363546510384223', pmid: '21131681', kind: 'cohort' },
@@ -151,9 +161,15 @@
     if (s.doi) return `https://doi.org/${s.doi}`;
     return s.url || '';
   };
+  // Sources whose participants included adolescents (shown as "Studied in teens").
+  const YOUTH = ['mcguine2006', 'collins2014', 'sakata2019', 'szymanski2007', 'contreras2017', 'emery2015', 'soligard2008', 'steffen2013', 'faigenbaum2009', 'lloyd2014', 'lloyd2012', 'lesinski2016', 'behm2017', 'prieske2016', 'milewski2014', 'fleisig2011', 'pitchSmart'];
+
+  // Source tiers (the grading rule in evidence.js): only top-tier kinds can make a grade A.
+  const TIER = { meta: 1, sr: 1, consensus: 1, rct: 2, cohort: 2, review: 3, lab: 3, guideline: 3, book: 4 };
+
   const KIND_LABEL = { meta: 'Meta-analysis', sr: 'Systematic review', rct: 'Randomised trial', cohort: 'Cohort study', review: 'Review', consensus: 'Position stand', lab: 'Lab / validation study', guideline: 'Guideline', book: 'Textbook' };
 
-  const api = { SOURCES: S, KIND_LABEL, short, link };
+  const api = { SOURCES: S, KIND_LABEL, YOUTH, TIER, short, link };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sources = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -717,6 +717,11 @@
     { id: 'irNon', name: 'Shoulder internal rotation (other arm)', kind: 'mobility', unit: 'deg', better: 'none', sport: 'bat' },
     { id: 'hipIRL', name: 'Hip internal rotation (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
     { id: 'hipIRR', name: 'Hip internal rotation (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
+    // Inclinometer tests for any sport (Measure tools): weight-bearing lunge (shin angle) and straight-leg raise.
+    { id: 'lungeL', name: 'Ankle lunge test, shin angle (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
+    { id: 'lungeR', name: 'Ankle lunge test, shin angle (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
+    { id: 'slrL', name: 'Straight-leg raise (left)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'left' },
+    { id: 'slrR', name: 'Straight-leg raise (right)', kind: 'mobility', unit: 'deg', better: 'higher', side: 'right' },
     // Camera tests (idea 25), experimental. ms is metres per second.
     { id: 'hipSep', name: 'Hip-shoulder separation (camera)', kind: 'power', unit: 'deg', better: 'higher', sport: 'bat', camera: 'hipShoulder' },
     { id: 'strideCam', name: 'Stride length (camera)', kind: 'power', unit: 'dist', better: 'none', sport: 'bat', camera: 'stride' },
@@ -788,6 +793,10 @@
       // Wellness logs; their own modules (nutrition.js, mind.js) normalise entries as they're created.
       meals: objList(input.meals, 2000),
       supplements: objList(input.supplements, 100),
+      // Weekly test-group feedback (pilot.js): [{ week, useful 1-5, confusing, wish, at }].
+      pilotFeedback: objList(input.pilotFeedback, 60),
+      // When the stricter under-18 defaults were applied (pilot.js), so they're applied once and can be changed.
+      minorDefaultsAt: Number(input.minorDefaultsAt) || null,
       fvProfiles: objList(input.fvProfiles, 50), // jump force-velocity profiles (fv.js)
       // Whole-body view: strength-ratio tests, prevention routines done, pain monitoring and report cards
       // (prevention.js, checkup.js normalise entries as they're created).
@@ -1540,6 +1549,9 @@
       warmupMin: WARMUP_LENGTHS.includes(r.warmupMin) ? r.warmupMin : 'quick',
       lockPrevention: r.lockPrevention !== false,
       preventionPerWeek: Math.max(0, Math.min(7, Math.round(Number(r.preventionPerWeek ?? 2)))),
+      // Live coach audio for the team: 'choice' (each athlete decides, off by default), 'count' (rep count on
+      // by default, athletes can change it) or 'off' (no audio for anyone on the team).
+      liveAudio: ['choice', 'count', 'off'].includes(r.liveAudio) ? r.liveAudio : 'choice',
     };
   }
 
@@ -1711,7 +1723,14 @@
       policy: normalizePolicy(raw.policy),
       approvals: (Array.isArray(raw.approvals) ? raw.approvals.map(normalizeApproval) : []).slice(-300),
       activeStaffId: String(raw.activeStaffId || 'coach-1'),
-      team: { name: String(raw.team?.name || '').slice(0, 80), onboarded: raw.team?.onboarded !== false },
+      team: {
+        name: String(raw.team?.name || '').slice(0, 80),
+        onboarded: raw.team?.onboarded !== false,
+        // Team quick start (idea 22): the team's main sport; empty until a coach picks one.
+        ...(SPORT_INFO[raw.team?.sport] ? { sport: raw.team.sport } : {}),
+        // Test group mode (ideas 23, 26): weekly feedback questions and pilot stats while it's on.
+        ...(raw.team?.pilot && typeof raw.team.pilot === 'object' ? { pilot: { on: !!raw.team.pilot.on, start: /^\d{4}-\d{2}-\d{2}$/.test(raw.team.pilot.start || '') ? raw.team.pilot.start : null, end: /^\d{4}-\d{2}-\d{2}$/.test(raw.team.pilot.end || '') ? raw.team.pilot.end : null } } : {}),
+      },
       ai: { enabled: !!raw.ai?.enabled, fallbacks: raw.ai?.fallbacks !== false },
       // Data saved before modes existed was team-style; a fresh install stays unchosen.
       mode: raw.mode === 'solo' || raw.mode === 'team' ? raw.mode : raw.mode === null ? null : 'team',

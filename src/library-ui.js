@@ -10,6 +10,7 @@
   let query = '';
   let block = '';
   let equip = '';
+  let sport = null; // null = the athlete's own sport (when known); '' = any sport
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => ctx.esc(s);
   const C = () => root.Core;
@@ -29,6 +30,19 @@
     return all.filter((x) => (!block || x.block === block) && (!equip || (equip === 'none' ? !x.meta.equipment.length : x.meta.equipment.includes(equip))) && words.every((w) => x.hay.includes(w)));
   }
 
+  // The sport whose relevance the cards show: picked in the filter, else the athlete's own sport.
+  function sportNow() {
+    if (sport !== null) return sport;
+    try {
+      const a = ctx.role && ctx.role() === 'coach' ? null : ctx.me && ctx.me();
+      return (a && a.sport) || '';
+    } catch {
+      return '';
+    }
+  }
+  const RANK = { high: 0, medium: 1, low: 2 };
+  const relFor = (x) => (sportNow() && root.Relevance ? root.Relevance.forSport(x.name, sportNow()) : null);
+
   function card(x) {
     const P = root.Program;
     const pattern = x.meta.pattern && P && P.PATTERNS[x.meta.pattern] ? P.PATTERNS[x.meta.pattern].label : C().BLOCK_TYPES[x.block].label;
@@ -38,6 +52,11 @@
         ${ED && ED.thumb ? ED.thumb(x.name, 'lib-thumb') : ''}
         <div class="lib-body">
           <h3>${esc(x.name)}</h3>
+          ${(() => {
+            const r = relFor(x);
+            const ev = root.Evidence ? root.Evidence.forExercise(x.name) : null;
+            return `<div class="lib-tags">${ev ? `<span class="ev-grade ev-${ev.grade}" title="Builds what it says: ${esc(ev.gradeInfo.label)}">${ev.grade}</span>` : ''}${r ? `<span class="rel-chip rel-${r.level}" title="${esc(r.why)}">${esc(r.label)} for sport</span>` : ''}</div>`;
+          })()}
           <div class="muted small">${esc(pattern)}${x.meta.equipment.length && P ? ' · ' + x.meta.equipment.map((e) => esc(P.EQUIPMENT[e] || e)).join(', ') : ' · Bodyweight'}</div>
           <div class="lib-actions">
             <button type="button" class="btn btn-sm" data-howto-demo="${esc(x.name)}" data-howto-kind="name">▶ Watch</button>
@@ -51,6 +70,10 @@
   function listHTML() {
     const all = items();
     const found = filtered(all);
+    if (sportNow() && root.Relevance) {
+      const rank = new Map(found.map((x) => [x.name, RANK[(relFor(x) || { level: 'medium' }).level]]));
+      found.sort((a, b) => rank.get(a.name) - rank.get(b.name));
+    }
     if (!found.length) return `<p class="muted">No exercises match “${esc(query)}”.</p>`;
     return `<p class="muted small lib-count">${found.length === all.length ? `${all.length} exercises` : `${found.length} of ${all.length} exercises`}</p><div class="lib-grid">${found.map(card).join('')}</div>`;
   }
@@ -65,6 +88,7 @@
       <form id="lib-search" class="faq-search" role="search" onsubmit="return false">
         <input type="search" name="q" value="${esc(query)}" placeholder="Search, e.g. hamstring, landmine, sprint" aria-label="Search exercises" autocomplete="off" />
         ${kit.length ? `<select name="equip" aria-label="Equipment"><option value="">Any equipment</option><option value="none" ${equip === 'none' ? 'selected' : ''}>Bodyweight</option>${kit.map(([k, l]) => `<option value="${k}" ${equip === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}
+        ${C().SPORT_INFO ? `<select name="sport" aria-label="Sport"><option value="">Any sport</option>${Object.entries(C().SPORT_INFO).map(([k, v]) => `<option value="${k}" ${sportNow() === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>` : ''}
       </form>
       <div class="chips faq-cats" role="group" aria-label="Block">
         <button type="button" class="chip chip-btn" data-lib-block="" aria-pressed="${!block}">All</button>
@@ -89,7 +113,10 @@
       }
     });
     document.addEventListener('change', (e) => {
-      if (e.target.matches('#lib-search select')) {
+      if (e.target.matches('#lib-search select[name=sport]')) {
+        sport = e.target.value;
+        refresh();
+      } else if (e.target.matches('#lib-search select')) {
         equip = e.target.value;
         refresh();
       }

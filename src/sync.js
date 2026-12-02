@@ -591,7 +591,7 @@
     const rows = await http('/rest/v1/rpc/consents', { method: 'POST', body: { t: mem.team.id } }).catch(() => null);
     if (!Array.isArray(rows)) return;
     const before = mem.consents || {};
-    mem.consents = Object.fromEntries(rows.map((r) => [r.athlete_id, { at: r.consent_at ? Date.parse(r.consent_at) : null, name: r.guardian_name || '' }]));
+    mem.consents = Object.fromEntries(rows.map((r) => [r.athlete_id, { at: r.consent_at ? Date.parse(r.consent_at) : null, name: r.guardian_name || '', method: r.method || 'parent' }]));
     if (mem.team.role !== 'athlete') {
       if (JSON.stringify(before) !== JSON.stringify(mem.consents)) hooks.setState(hooks.getState());
       // A parent just approved: the athlete's older records were hidden from this coach, so pull everything again.
@@ -684,8 +684,44 @@
     return res.ok ? res.blob() : null;
   }
 
+  // ---------- test group tools (pilot-ui.js) ----------
+  const consentsMap = () => ({ ...(mem.consents || {}) });
+  const coachParentCode = (a) => http('/rest/v1/rpc/coach_parent_code', { method: 'POST', body: { t: mem.team.id, a } });
+  async function attestConsent(a, agree, coachName = '', note = '') {
+    await http('/rest/v1/rpc/coach_attest_consent', { method: 'POST', body: { t: mem.team.id, a, agree: !!agree, coach_name: coachName, note } });
+    await refreshConsents();
+    mem.cursor = null; // the athlete's records just became readable (or hidden): pull everything again
+    return syncNow();
+  }
+  // Remove every video under this team in Storage, then the team itself. The device keeps nothing of it.
+  async function deleteTeam(confirmName) {
+    const t = mem.team && mem.team.id;
+    if (!t) throw new Error('No team');
+    await freshToken();
+    const H = { apikey: CFG.key, Authorization: `Bearer ${mem.auth.access_token}`, 'Content-Type': 'application/json' };
+    const list = async (prefix) => {
+      const r = await fetch(`${CFG.url}/storage/v1/object/list/media`, { method: 'POST', headers: H, body: JSON.stringify({ prefix, limit: 1000, offset: 0 }) });
+      return r.ok ? r.json() : [];
+    };
+    const files = [];
+    for (const dir of await list(`${t}/`)) {
+      if (dir.id) files.push(`${t}/${dir.name}`);
+      else for (const f of await list(`${t}/${dir.name}/`)) if (f.id) files.push(`${t}/${dir.name}/${f.name}`);
+    }
+    for (let i = 0; i < files.length; i += 100) await fetch(`${CFG.url}/storage/v1/object/media`, { method: 'DELETE', headers: H, body: JSON.stringify({ prefixes: files.slice(i, i + 100) }) });
+    await http('/rest/v1/rpc/delete_team', { method: 'POST', body: { t, confirm_name: confirmName } });
+    const auth = mem.auth;
+    mem = { auth };
+    saveMem();
+    notify();
+    return files.length;
+  }
+  async function redeemPilot(code) {
+    return http('/rest/v1/rpc/redeem_beta', { method: 'POST', body: { c: code } });
+  }
+
   // Signed-in REST call against this project (tables, RPCs, edge functions): api('/rest/v1/...', { method, body }).
   const api = (path, opts) => http(path, opts);
 
-  root.Cloud = { init, api, mediaPath, uploadMedia, downloadMedia, status, signUp, signIn, signInWithGoogle, hasProvider, guardianCode, guardianLookup, guardianSet, myChildren, awaitingParent, signOut, resetPassword, updatePassword, skipRecovery, memberships, resume, createTeam, joinTeam, claimNewAthlete, inviteCode, logins, newCodes, leaveTeam, syncNow, changed, aiAuth, team: () => mem.team || null, enabled, aiAvailable: () => aiReady !== false, checkAI };
+  root.Cloud = { init, api, mediaPath, uploadMedia, downloadMedia, status, signUp, signIn, signInWithGoogle, hasProvider, guardianCode, guardianLookup, guardianSet, myChildren, awaitingParent, signOut, resetPassword, updatePassword, skipRecovery, memberships, resume, createTeam, joinTeam, claimNewAthlete, inviteCode, logins, newCodes, leaveTeam, syncNow, changed, aiAuth, team: () => mem.team || null, consentsMap, coachParentCode, attestConsent, deleteTeam, redeemPilot, enabled, aiAvailable: () => aiReady !== false, checkAI };
 })(typeof window !== 'undefined' ? window : globalThis);
