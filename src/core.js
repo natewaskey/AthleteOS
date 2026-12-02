@@ -809,6 +809,8 @@
       mobility: objList(input.mobility, 300),
       bodyLengths: objList(input.bodyLengths, 12),
       blueprint: input.blueprint && typeof input.blueprint === 'object' ? JSON.parse(JSON.stringify(input.blueprint)) : null,
+      // A coach's form standards for this athlete only (idea 22), over the team's.
+      ...(input.formStandards && typeof input.formStandards === 'object' ? { formStandards: normalizeStandards(input.formStandards) } : {}),
       water: objList(input.water, 400).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date || '')),
       journal: objList(input.journal, 1000),
       mindSessions: objList(input.mindSessions, 2000),
@@ -949,7 +951,37 @@
 
   // ---------- form analyses ----------
 
-  const FORM_EXERCISES = ['squat', 'deadlift', 'rdl', 'lunge', 'bss', 'bench', 'pushup', 'ohp', 'row', 'pullup', 'hipthrust', 'clean', 'landing', 'cut', 'sprintstart', 'running', 'frontsquat', 'trapbar', 'kbswing', 'stepup', 'pushpress', 'nordic', 'plank', 'lateralbound'];
+  const FORM_EXERCISES = ['squat', 'deadlift', 'rdl', 'lunge', 'bss', 'bench', 'pushup', 'ohp', 'row', 'pullup', 'hipthrust', 'clean', 'landing', 'cut', 'sprintstart', 'running', 'frontsquat', 'trapbar', 'kbswing', 'stepup', 'pushpress', 'nordic', 'plank', 'lateralbound', 'sldl', 'laterallunge', 'pistol', 'jumpsquat', 'snatch', 'goodmorning', 'carry', 'throw'];
+
+  // Library exercises that move like a checked lift, so the form checker covers them too (idea 18).
+  const FORM_VARIANTS = Object.fromEntries(
+    Object.entries({
+      squat: ['Safety bar squat', 'Box squat', 'Pause squat', 'Goblet box squat', 'Bodyweight squat', 'Spanish squat', 'Mini-band squat', 'Tempo goblet squat', 'Squat to stand', 'Deep squat with reach'],
+      deadlift: ['Sumo deadlift'],
+      rdl: ['Tempo RDL', 'Wall hip hinge', 'Dowel hip hinge'],
+      sldl: ['Single-leg RDL', 'Hip airplane'],
+      goodmorning: ['Good morning'],
+      lunge: ['Reverse lunge', 'Front-foot elevated split squat', 'Tempo split squat', 'Split squat hold', 'Spiderman lunge', 'Walking lunge with rotation'],
+      pistol: ['Pistol squat', 'Skater squat', 'Single-leg box squat', 'Step-down', 'Decline single-leg squat'],
+      laterallunge: ['Lateral lunge', 'Cossack squat', 'Lateral lunge walk'],
+      jumpsquat: ['Jump squat', 'Squat jump', 'Countermovement jump', 'Trap bar jump'],
+      landing: ['Snap-down', 'Jump and stick', 'Altitude landing', 'Broad jump and stick', 'Single-leg drop landing'],
+      lateralbound: ['Lateral bound and stick', 'Single-leg lateral hop and stick'],
+      bench: ['Dumbbell bench press', 'Floor press'],
+      pushup: ['Incline push-up', 'Deficit push-up', 'Slow eccentric push-up', 'Clap push-up', 'Plyo push-up', 'Push-up plus'],
+      ohp: ['Seated dumbbell shoulder press', 'Half-kneeling dumbbell press'],
+      pullup: ['Neutral-grip pull-up', 'Band-assisted pull-up', 'Pull-up negative'],
+      hipthrust: ['Single-leg hip thrust', 'Single-leg glute bridge'],
+      snatch: ['Hang snatch', 'Dumbbell snatch'],
+      nordic: ['Band-assisted Nordic'],
+      plank: ['Long-lever plank', 'Plank shoulder taps'],
+      carry: ['Farmer carry', 'Suitcase carry', 'Overhead carry'],
+      throw: ['Med ball rotational throw', 'Med ball scoop toss', 'Med ball step-behind rotational throw', 'Half-kneeling med ball rotational throw', 'Med ball rotational slam', 'Landmine rotation', 'Cable woodchop', 'Half-kneeling cable chop'],
+      running: ['Strides', 'Long run', 'Fartlek run', 'Threshold intervals (run)', 'Flying sprint'],
+      sprintstart: ['Falling start sprint', 'Half-kneeling start', 'Three-point start', 'Sled sprint', 'Band-resisted sprint'],
+      cut: ['45° cut drill'],
+    }).flatMap(([form, names]) => names.map((n) => [n.toLowerCase(), form]))
+  );
 
   function normalizeFormComment(input) {
     return {
@@ -972,18 +1004,13 @@
    * A saved movement analysis. Pose frames live in IndexedDB under the same id
    * (or are regenerated from `demo` for sample data); this holds the summary and discussion.
    */
-  // { exercise: { checkId: { lo, hi } } } with plain numbers only.
+  // Coach form standards (idea 22): { exercise: { checkId: 'strict' | 'loose' } }. Anything else is the default.
   function normalizeStandards(raw) {
     const out = {};
     for (const [ex, checks] of Object.entries(raw || {}).slice(0, 60)) {
       if (!checks || typeof checks !== 'object') continue;
       const c = {};
-      for (const [id, r] of Object.entries(checks).slice(0, 30)) {
-        if (!r || typeof r !== 'object') continue;
-        const lo = r.lo == null || r.lo === '' ? null : Number(r.lo);
-        const hi = r.hi == null || r.hi === '' ? null : Number(r.hi);
-        if ((lo != null && isFinite(lo)) || (hi != null && isFinite(hi))) c[String(id).slice(0, 30)] = { ...(lo != null && isFinite(lo) ? { lo } : {}), ...(hi != null && isFinite(hi) ? { hi } : {}) };
-      }
+      for (const [id, v] of Object.entries(checks).slice(0, 30)) if (v === 'strict' || v === 'loose') c[String(id).slice(0, 30)] = v;
       if (Object.keys(c).length) out[String(ex).slice(0, 30)] = c;
     }
     return out;
@@ -1042,6 +1069,10 @@
       // Paths are kept (older versions stored only true/false, which lost them on another device).
       cloud: { video: cloudRef(input.cloud && input.cloud.video), poses: cloudRef(input.cloud && input.cloud.poses) },
       ...(Number(input.cloudShift) > 0 ? { cloudShift: +Number(input.cloudShift).toFixed(3) } : {}),
+      // Slow-motion clips (idea 7): how many times slower than real time, set automatically or by the athlete.
+      ...([2, 4, 8].includes(Number(input.timeScale)) ? { timeScale: Number(input.timeScale) } : {}),
+      ...([2, 4, 8].includes(Number(input.slowMoAsk)) && !input.timeScale && !input.slowMoNo ? { slowMoAsk: Number(input.slowMoAsk) } : {}),
+      ...(input.slowMoNo ? { slowMoNo: true } : {}),
     };
   }
 
@@ -1217,7 +1248,7 @@
   ].map(([name, block, d, form]) => ({
     name,
     block,
-    form: form || null,
+    form: form || FORM_VARIANTS[name.toLowerCase()] || null,
     defaults: { sets: d.s ?? 3, measure: d.m || BLOCK_TYPES[block].measure, amount: d.a ?? 10, restSec: d.r ?? 0, loadType: d.l || 'none', loadValue: d.v ?? null, eachSide: !!d.e },
   }));
 
@@ -1740,7 +1771,7 @@
           .filter((x) => x && x.id && Array.isArray(x.equipment))
           .slice(-12)
           .map((x) => ({ id: String(x.id).slice(0, 40), name: String(x.name || '').slice(0, 40), equipment: x.equipment.map(String).slice(0, 60) })),
-        // Coach form standards (form checker idea 22): checkId -> { lo?, hi? } per exercise, team-wide.
+        // Coach form standards (form checker idea 22), team-wide.
         ...(raw.coach && raw.coach.formStandards && typeof raw.coach.formStandards === 'object' ? { formStandards: normalizeStandards(raw.coach.formStandards) } : {}),
       },
       athletes,

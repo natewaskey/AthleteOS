@@ -146,8 +146,11 @@ test('rep speed loss flags grinding sets', () => {
   const fresh = run('squat', { reps: 6 });
   const tired = run('squat', { reps: 6, fatigue: 0.25 });
   assert.equal(status(fresh, 'velocity'), 'good');
-  assert.equal(status(tired, 'velocity'), 'bad');
+  // Speed is measured over the middle 80% of each lift now, so a 35% slow-down reads as 35% (warn; bad is 40%+).
+  assert.notEqual(status(tired, 'velocity'), 'good');
   const v = tired.checks.find((c) => c.id === 'velocity');
+  assert.ok(v.value > 0.25, `loss ${v.value}`);
+  assert.equal(status(run('squat', { reps: 6, fatigue: 0.5 }), 'velocity'), 'bad');
   assert.equal(v.series.length, 6);
   assert.ok(v.series[0] > v.series[5]);
 });

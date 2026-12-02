@@ -70,9 +70,9 @@ test('cloud paths survive a reload (they used to turn into true and break replay
 });
 
 test('coach equipment setups and form standards are kept in the synced team data', () => {
-  const s = C.migrate({ ...C.emptyState(), coach: { name: 'Sam', equipment: [{ id: 'eq-1', name: 'Gym', equipment: ['barbell'] }], formStandards: { squat: { depth: { lo: -0.05 } } } } });
+  const s = C.migrate({ ...C.emptyState(), coach: { name: 'Sam', equipment: [{ id: 'eq-1', name: 'Gym', equipment: ['barbell'] }], formStandards: { squat: { depth: 'strict', lean: 'bogus' } } } });
   assert.deepStrictEqual(s.coach.equipment, [{ id: 'eq-1', name: 'Gym', equipment: ['barbell'] }]);
-  assert.deepStrictEqual(s.coach.formStandards, { squat: { depth: { lo: -0.05 } } });
+  assert.deepStrictEqual(s.coach.formStandards, { squat: { depth: 'strict' } });
 });
 
 test('drafts: typed values are collected and restored; passwords and files never are', () => {

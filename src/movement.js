@@ -337,16 +337,54 @@
 
   const STATUS_SCORE = { good: 1, warn: 0.5, bad: 0 };
 
-  // grade(value, [goodLo, goodHi], [warnLo, warnHi]) -> status
+  /*
+   * grade(value, [goodLo, goodHi], [warnLo, warnHi]) -> status
+   * Values within the camera's measurement error of a line aren't failed for it (idea 6): just past
+   * the good range counts as good, marked borderline (clear faults are never softened).
+   * The error: about 3 units for degrees, steps/min and percentages, 0.025 for ratios.
+   */
+  let lastBorder = false;
+  // The error band at an edge: about 3 for degrees and steps, 0.025 for ratios, and never more than a
+  // sixth or so (15%) of the gap between the good and warn lines on that side.
+  const marginFor = (edge, gap) => Math.min(Math.abs(edge) >= 5 ? 3 : 0.025, Math.max(0, gap) * 0.15);
+  const within = (v, [lo, hi]) => v >= lo && v <= hi;
+  const near = (v, [lo, hi], [glo, ghi]) => (v < lo && lo - v <= marginFor(lo, lo - glo)) || (v > hi && v - hi <= marginFor(hi, ghi - hi));
+  // Coach standards (idea 22): checkId -> 'strict' | 'loose' while an analysis runs.
+  let activeStandards = null;
+  let lastArgs = null;
+  // Looser moves the good line halfway toward the warn line; stricter moves it in by the same amount.
+  function adjustBand(good, warn, level) {
+    const f = level === 'loose' ? 0.5 : level === 'strict' ? -0.5 : 0;
+    const lo = good[0] - f * (good[0] - warn[0]);
+    const hi = good[1] + f * (warn[1] - good[1]);
+    return lo <= hi ? [lo, hi] : good;
+  }
   function grade(value, good, warn) {
+    lastArgs = { value, good, warn };
+    lastBorder = false;
     if (value == null || !isFinite(value)) return null;
-    if (value >= good[0] && value <= good[1]) return 'good';
-    if (value >= warn[0] && value <= warn[1]) return 'warn';
-    return 'bad';
+    if (within(value, good)) return 'good';
+    if (near(value, good, warn)) return (lastBorder = true), 'good';
+    return within(value, warn) ? 'warn' : 'bad';
   }
 
   function check(id, label, value, status, opts) {
-    return { id, label, value, status, weight: 1, ...opts };
+    let border = lastBorder;
+    const args = lastArgs;
+    lastBorder = false;
+    lastArgs = null;
+    const level = activeStandards && activeStandards[id];
+    let standard = null;
+    if (level && args && status && args.value === value) {
+      const saved = activeStandards;
+      activeStandards = null;
+      status = grade(value, adjustBand(args.good, args.warn, level), args.warn);
+      border = lastBorder;
+      lastBorder = false;
+      activeStandards = saved;
+      standard = level;
+    }
+    return { id, label, value, status, weight: 1, ...(border && status ? { borderline: true } : {}), ...(standard ? { standard } : {}), ...opts };
   }
 
   const r0 = (v) => (v == null ? null : Math.round(v));
@@ -361,6 +399,17 @@
    *   evaluate(ctx, rep) -> checks for one rep (side and/or front view)
    *   ideal(ctx, j)       -> target joints at the key position, same coordinate space
    */
+  // Single-leg moves: the standing leg is the one with the lower ankle (on the floor). Returns its joints
+  // and the other leg's as .other, or null when the legs can't be seen.
+  function standLeg(j) {
+    if (!visible(j.an) && !visible(j.oan)) return null;
+    const nearDown = !visible(j.oan) || (visible(j.an) && j.an.y >= j.oan.y);
+    const a = { hip: j.hip, kn: j.kn, an: j.an }, b = { hip: j.ohip, kn: j.okn, an: j.oan };
+    const st = nearDown ? a : b;
+    if (!visible(st.hip, st.kn, st.an)) return null;
+    return { ...st, other: nearDown ? b : a };
+  }
+
   const EXERCISES = {
     squat: {
       label: 'Squat',
@@ -910,10 +959,12 @@
             cue: 'Land with your knees pushed out over your toes, like you’re spreading the floor apart.',
             drill: 'Drop landings with a mini band above the knees, lateral band walks, single-leg glute bridges. Knee valgus on landing is a key ACL risk factor.',
           }));
-          const a1 = angle3(k.hip, k.kn, k.an), a2 = angle3(k.ohip, k.okn, k.oan);
-          const diff = Math.abs(a1 - a2);
-          out.push(check('symmetry', 'Left/right symmetry', diff, grade(diff, [0, 12], [0, 20]), {
-            display: diff <= 12 ? 'Even' : `${Math.round(diff)}° difference between legs`, target: 'Both knees bend about the same', joint: 'kn',
+          // Front-on, knee angles are foreshortened and jumpy, so compare how far each side's hip sank
+          // toward its ankle (idea 5): a leg that bends less leaves its side of the pelvis higher.
+          const sink = (hip, an) => (an.y - hip.y) / (ctx.L.leg || 1);
+          const diff = Math.abs(sink(k.hip, k.an) - sink(k.ohip, k.oan)) * 100;
+          out.push(check('symmetry', 'Left/right symmetry', diff, grade(diff, [0, 6], [0, 10]), {
+            display: diff <= 6 ? 'Even' : `One side ${Math.round(diff)}% lower (of leg length)`, target: 'Both legs bend about the same', joint: 'kn',
             cue: 'Land evenly on both feet. Don’t favour one leg.',
             drill: 'Single-leg landings on the weaker side and mirror work.',
           }));
@@ -1362,6 +1413,346 @@
       },
     },
 
+    // ---------- Motiq 1.7: more lifts and sport movements (ideas 19, 20) ----------
+
+    sldl: {
+      label: 'Single-leg RDL',
+      icon: '🦩',
+      views: ['side'],
+      signalLabel: 'Hip angle',
+      keyLabel: 'Bottom of the hinge',
+      keyIs: 'min',
+      target: { value: 90, label: 'Hinge on one leg, back leg in line' },
+      tips: 'Film side-on from about 3 m, standing leg nearest the phone, phone at hip height.',
+      // The standing leg is the one whose ankle stays lowest; the hinge is the torso against that thigh.
+      signal: (j) => {
+        const st = standLeg(j);
+        return st && visible(j.sh, st.hip, st.kn) ? angle3(j.sh, st.hip, st.kn) : null;
+      },
+      evaluate(ctx, rep) {
+        const k = ctx.J[rep.key];
+        const st = standLeg(k), fr = st === null ? null : st.other;
+        const out = [];
+        if (!st) return out;
+        const knee = angle3(st.hip, st.kn, st.an);
+        out.push(check('knees', 'Soft standing knee', knee, grade(knee, [140, 178], [125, 180]), {
+          display: `${r0(knee)}° at the bottom`, target: 'Standing knee slightly bent (≈ 140–170°)', joint: 'kn', weight: 1.5,
+          cue: 'Keep a soft bend in the standing knee and push your hips back, rather than squatting down.',
+          drill: 'Kickstand RDLs (back toe lightly down) to learn the hinge before going fully single-leg.',
+        }));
+        const backAngle = 90 - fromVertical(st.hip, k.sh);
+        out.push(check('hinge', 'Hinge depth', backAngle, grade(backAngle, [-10, 45], [-10, 60]), {
+          display: `${r0(backAngle)}° above horizontal`, target: 'Torso within ≈ 45° of horizontal', joint: 'sh', weight: 1.5,
+          cue: 'Hinge further: reach the back heel toward the wall behind you as your chest comes forward.',
+          drill: 'Wall single-leg hinge: reach the back heel to touch a wall.',
+        }));
+        // Back leg in line with the torso: shoulder, hip and back knee make a straight line.
+        if (fr && visible(fr.kn)) {
+          const line = angle3(k.sh, st.hip, fr.kn);
+          out.push(check('line', 'Back leg in line', line, grade(line, [155, 180], [140, 180]), {
+            display: line >= 155 ? 'Straight line, head to heel' : 'Back leg dropping', target: 'Back leg rises with the torso as one line', joint: 'hip', weight: 1,
+            cue: 'Lift the back leg as your chest drops, like a see-saw, so your body stays one straight line.',
+            drill: 'Single-leg RDL with a dowel along your back.',
+          }));
+        }
+        // Balance: how much the standing foot moves during the rep.
+        const xs = [];
+        for (let i = rep.start; i <= rep.end; i++) {
+          const s = standLeg(ctx.J[i]);
+          if (s && visible(s.an)) xs.push(s.an.x);
+        }
+        const wobble = xs.length >= 3 ? (Math.max(...xs) - Math.min(...xs)) / (ctx.L.leg || 1) : null;
+        if (wobble != null) {
+          out.push(check('balance', 'Balance', wobble, grade(wobble, [0, 0.08], [0, 0.15]), {
+            display: wobble <= 0.08 ? 'Steady' : 'Foot shifting', target: 'Standing foot stays planted', joint: 'an', weight: 1,
+            cue: 'Grip the floor with the whole foot and move slower; stop each rep before you lose balance.',
+            drill: 'Single-leg balance holds, 3 × 30 s each side, then slow RDLs.',
+          }));
+        }
+        return out.concat(tempoChecks(ctx, rep, { minDown: 1 }));
+      },
+    },
+
+    laterallunge: {
+      label: 'Lateral lunge',
+      icon: '↔️',
+      views: ['front'],
+      signalLabel: 'Hip height',
+      keyLabel: 'Bottom',
+      keyIs: 'min',
+      target: { value: null, label: 'Sit into one hip, other leg straight' },
+      minRange: 10,
+      tips: 'Face the camera from about 3 m, wide stance, whole body in frame. Also works for Cossack squats.',
+      signal: (j, ctx) => hipHeight(j, ctx),
+      evaluate(ctx, rep) {
+        const k = ctx.J[rep.key];
+        const out = [];
+        const hipMid = mid(k.hip, k.ohip);
+        // Working leg: the side the hips moved toward.
+        const work = Math.abs(hipMid.x - k.an.x) < Math.abs(hipMid.x - k.oan.x) ? { kn: k.kn, an: k.an, hip: k.hip } : { kn: k.okn, an: k.oan, hip: k.ohip };
+        const trail = work.an === k.an ? { kn: k.okn, an: k.oan, hip: k.ohip } : { kn: k.kn, an: k.an, hip: k.hip };
+        const standing = percentile(ctx.J.map((jj) => hipHeight(jj, ctx)), 0.9);
+        const drop = standing ? (standing - hipHeight(k, ctx)) / 100 : null;
+        out.push(check('depth', 'Depth', drop, grade(drop, [0.25, 9], [0.15, 9]), {
+          display: drop == null ? '—' : `Hips dropped ${Math.round(drop * 100)}% of leg length`, target: 'Sit down into the working hip', joint: 'hip', weight: 1.5,
+          cue: 'Sit your hips back and down over the working leg, keeping that heel flat.',
+          drill: 'Goblet lateral lunges to a box, then Cossack squats as mobility improves.',
+        }));
+        // Knee over the toes: the working knee shouldn't sit inside the line from hip to ankle.
+        const inward = ((work.kn.x - work.an.x) * Math.sign(hipMid.x - work.an.x || 1)) / (ctx.L.leg || 1);
+        out.push(check('valgus', 'Knee over toes', inward, grade(inward, [-9, 0.06], [-9, 0.12]), {
+          display: inward <= 0.06 ? 'Knee tracks over the toes' : 'Knee caving in', target: 'Working knee stays over the foot', joint: 'kn', weight: 2,
+          cue: 'Push the working knee out over your little toes as you sit down.',
+          drill: 'Mini-band lateral lunges and lateral band walks.',
+        }));
+        const legLen = Math.hypot(trail.hip.x - trail.an.x, trail.hip.y - trail.an.y);
+        const straight = legLen / ((ctx.L.leg || 1) * 0.98);
+        out.push(check('trail', 'Trailing leg straight', straight, grade(straight, [0.9, 9], [0.82, 9]), {
+          display: straight >= 0.9 ? 'Straight' : 'Bending', target: 'The other leg stays long and straight', joint: 'kn', weight: 1,
+          cue: 'Keep the other leg long: you should feel a stretch on the inside of that thigh.',
+          drill: 'Adductor rock-backs and side-lying adductor raises.',
+        }));
+        const tilt = fromVertical(hipMid, mid(k.sh, k.osh));
+        out.push(check('torso', 'Chest up', tilt, grade(tilt, [0, 30], [0, 42]), {
+          display: `${r0(tilt)}° lean`, target: 'Chest stays up, ≤ 30° from vertical', joint: 'sh', weight: 1,
+          cue: 'Keep your chest up and proud; reach your arms forward to counterbalance.',
+          drill: 'Lateral lunges holding a plate out in front.',
+        }));
+        return out;
+      },
+    },
+
+    pistol: {
+      label: 'Single-leg squat',
+      icon: '🦵',
+      views: ['front', 'side'],
+      signalLabel: 'Hip height',
+      keyLabel: 'Bottom',
+      keyIs: 'min',
+      target: { value: 90, label: 'Controlled single-leg squat' },
+      minRange: 12,
+      tips: 'Face the camera for knee control (pistol, skater squat, step-down). Film side-on to check depth.',
+      signal: (j, ctx) => {
+        if (ctx && ctx.view !== 'side') return hipHeight(j, ctx);
+        const st = standLeg(j);
+        return st && visible(st.hip, st.kn, st.an) ? angle3(st.hip, st.kn, st.an) : null;
+      },
+      evaluate(ctx, rep) {
+        const k = ctx.J[rep.key];
+        const st = standLeg(k);
+        const out = [];
+        if (!st) return out;
+        if (ctx.view === 'side') {
+          const knee = angle3(st.hip, st.kn, st.an);
+          out.push(check('depth', 'Depth', knee, grade(knee, [0, 100], [0, 120]), {
+            display: `${r0(knee)}° knee bend`, target: 'Knee ≈ 90° or deeper', joint: 'kn', weight: 1.5,
+            cue: 'Go a little deeper each week: sit back and down under control.',
+            drill: 'Box pistols to a lower box over time.',
+          }));
+          const lean = fromVertical(st.hip, k.sh);
+          out.push(check('lean', 'Torso angle', lean, grade(lean, [0, 50], [0, 60]), {
+            display: `${r0(lean)}° lean`, target: '≤ 50° from vertical', joint: 'sh', weight: 1,
+            cue: 'Reach your arms forward and keep your chest up as you sit.',
+            drill: 'Counterbalanced pistols holding a light plate.',
+          }));
+        } else {
+          // Knee control: the standing knee drifting inside the hip-ankle line.
+          const t = (st.kn.y - st.hip.y) / ((st.an.y - st.hip.y) || 1e-6);
+          const lineX = st.hip.x + (st.an.x - st.hip.x) * t;
+          const midX = mid(k.hip, k.ohip).x;
+          const inward = ((st.kn.x - lineX) * Math.sign(midX - st.an.x || 1)) / (ctx.L.leg || 1);
+          out.push(check('valgus', 'Knee control', inward, grade(inward, [-9, 0.05], [-9, 0.1]), {
+            display: inward <= 0.05 ? 'Knee over the foot' : 'Knee caving in', target: 'Knee stays over the second toe', joint: 'kn', weight: 2.5,
+            cue: 'Keep the knee pointing over your second toe all the way down; slow down if it starts to cave.',
+            drill: 'Step-downs from a low box with a mini band, and side-lying hip raises.',
+          }));
+          const drop = Math.abs(k.hip.y - k.ohip.y) / (Math.abs(k.hip.x - k.ohip.x) || 1e-6);
+          const deg0 = (Math.atan(drop) * 180) / Math.PI;
+          out.push(check('hipdrop', 'Level hips', deg0, grade(deg0, [0, 8], [0, 14]), {
+            display: `${r0(deg0)}° tilt`, target: 'Hips stay level', joint: 'hip', weight: 1.5,
+            cue: 'Keep both hips level: squeeze the glute of the standing leg.',
+            drill: 'Single-leg glute bridges and side planks.',
+          }));
+        }
+        return out.concat(tempoChecks(ctx, rep, { minDown: 1 }));
+      },
+    },
+
+    jumpsquat: {
+      label: 'Jump squat',
+      icon: '⏫',
+      views: ['side', 'front'],
+      signalLabel: 'Hip height',
+      keyLabel: 'Top of the jump',
+      keyIs: 'max',
+      target: null,
+      minRange: 8,
+      tips: 'Film side-on from about 3 m with room above your head, or face the camera to check knees on landing.',
+      // Height of the hips in the picture (they leave the ground with the feet, so not measured from the ankles).
+      signal: (j, ctx) => {
+        const h = visible(j.ohip) && visible(j.hip) ? mid(j.hip, j.ohip) : visible(j.hip) ? j.hip : null;
+        return h && ctx ? (-100 * h.y) / (ctx.L.leg || 1) : null;
+      },
+      evaluate(ctx, rep) {
+        const out = [];
+        // Takeoff extension: hip and knee angles at the highest point (side view).
+        const k = ctx.J[rep.key];
+        if (ctx.view === 'side') {
+          if (visible(k.sh, k.hip, k.kn, k.an)) {
+            const ext = Math.min(angle3(k.sh, k.hip, k.kn), angle3(k.hip, k.kn, k.an));
+            out.push(check('extension', 'Full extension', ext, grade(ext, [165, 180], [152, 180]), {
+              display: `${r0(ext)}° at takeoff`, target: 'Hips and knees fully straight as you leave the ground', joint: 'hip', weight: 1.5,
+              cue: 'Drive all the way through: straighten hips, knees and ankles together as you jump.',
+              drill: 'Squat jumps with a pause at the bottom, then jump and reach.',
+            }));
+          }
+        }
+        // Landing after the jump: the deepest point before the next takeoff.
+        let land = null;
+        for (let i = rep.key; i <= rep.end; i++) {
+          const h = hipHeight(ctx.J[i], ctx);
+          if (h != null && (!land || h < land.h)) land = { h, i };
+        }
+        if (land) {
+          const L = ctx.J[land.i];
+          const standing = percentile(ctx.J.map((jj) => hipHeight(jj, ctx)), 0.6);
+          const sink = standing ? (standing - land.h) / 100 : null;
+          out.push(check('soft', 'Soft landing', sink, grade(sink, [0.15, 9], [0.08, 9]), {
+            display: sink == null ? '—' : `Hips sank ${Math.round(sink * 100)}% of leg length`, target: 'Land softly, bending hips and knees', joint: 'kn', weight: 1.5,
+            cue: 'Land quietly and sink into the next rep instead of landing stiff.',
+            drill: 'Snap-downs and drop landings.',
+          }));
+          if (ctx.view !== 'side') {
+            const kneeW = Math.abs(L.kn.x - L.okn.x), ankleW = Math.abs(L.an.x - L.oan.x);
+            const ratio = ankleW ? kneeW / ankleW : null;
+            out.push(check('valgus', 'Knees on landing', ratio, grade(ratio, [0.85, 9], [0.7, 9]), {
+              display: ratio == null ? '—' : ratio >= 0.85 ? 'Knees over toes' : 'Knees caving in', target: 'Knees at least as wide as the feet', joint: 'kn', weight: 2.5,
+              cue: 'Land with your knees pushed out over your toes.',
+              drill: 'Mini-band squat jumps at low height.',
+            }));
+          }
+        }
+        return out;
+      },
+    },
+
+    snatch: {
+      label: 'Snatch',
+      icon: '🏋️',
+      views: ['side'],
+      signalLabel: 'Bar (hand) height',
+      keyLabel: 'Catch overhead',
+      keyIs: 'max',
+      target: null,
+      tips: 'Film side-on from about 4 m, whole body and the bar (or dumbbell) in frame up to the catch overhead. Works for hang, power and dumbbell snatches.',
+      signal: (j, ctx) => (ctx && visible(j.wr, j.an) ? (100 * (j.an.y - j.wr.y)) / (ctx.L.leg || 1) : null),
+      evaluate(ctx, rep) {
+        const out = [];
+        let best = null;
+        for (let i = rep.start; i <= rep.key; i++) {
+          const j = ctx.J[i];
+          if (!visible(j.sh, j.hip, j.kn) || !visible(j.wr) || j.wr.y < j.sh.y) continue; // before the bar passes the shoulders
+          const a = angle3(j.sh, j.hip, j.kn);
+          if (!best || a > best.a) best = { a, i };
+        }
+        if (best) {
+          out.push(check('extension', 'Full extension', best.a, grade(best.a, [168, 180], [155, 180]), {
+            display: `${r0(best.a)}° at the top of the pull`, target: 'Hips fully open before you pull under', joint: 'hip', weight: 2,
+            cue: 'Finish the pull with your hips fully open, then pull yourself under the bar.',
+            drill: 'Snatch pulls and high-hang snatches.',
+          }));
+          const j = ctx.J[best.i];
+          const away = visible(j.wr, j.hip) ? Math.abs(j.wr.x - j.hip.x) / (ctx.L.leg || 1) : null;
+          if (away != null) {
+            out.push(check('barclose', 'Bar close', away, grade(away, [0, 0.12], [0, 0.2]), {
+              display: away <= 0.12 ? 'Bar stays close' : 'Bar swings away', target: 'Bar brushes the hips at extension', joint: 'wr', weight: 1.5,
+              cue: 'Keep the bar close to your body; think “bar to hips, then up”.',
+              drill: 'Hang snatch from the hip with a pause.',
+            }));
+          }
+        }
+        const k = ctx.J[rep.key];
+        if (visible(k.sh, k.el, k.wr)) {
+          const lock = angle3(k.sh, k.el, k.wr);
+          out.push(check('lockout', 'Locked out overhead', lock, grade(lock, [160, 180], [145, 180]), {
+            display: `${r0(lock)}° at the elbow`, target: 'Arms straight in the catch', joint: 'el', weight: 1.5,
+            cue: 'Punch up into the bar and lock your elbows the moment you catch it.',
+            drill: 'Overhead squat holds and snatch balance with a light bar.',
+          }));
+          const midfoot = visible(k.he, k.ft) ? mid(k.he, k.ft) : k.an;
+          const over = (Math.abs(k.wr.x - midfoot.x)) / (ctx.L.leg || 1);
+          out.push(check('stack', 'Bar over the feet', over, grade(over, [0, 0.12], [0, 0.22]), {
+            display: over <= 0.12 ? 'Stacked over mid-foot' : 'Bar in front or behind', target: 'Bar ends over the middle of the feet', joint: 'wr', weight: 1.5,
+            cue: 'Catch the bar over the middle of your feet, with your head through the window.',
+            drill: 'Snatch balance and overhead holds.',
+          }));
+        }
+        return out;
+      },
+    },
+
+    goodmorning: {
+      label: 'Good morning',
+      icon: '🌅',
+      views: ['side'],
+      signalLabel: 'Hip angle',
+      keyLabel: 'Bottom of the hinge',
+      keyIs: 'min',
+      target: { value: 90, label: 'Hinge with soft knees, flat back' },
+      tips: 'Film side-on, whole body in frame, phone at hip height, about 3 m away. Also works for back extensions held upright.',
+      signal: (j) => (visible(j.sh, j.hip, j.kn) ? angle3(j.sh, j.hip, j.kn) : null),
+      evaluate(ctx, rep) {
+        const k = ctx.J[rep.key];
+        const top = ctx.J[rep.end] || ctx.J[rep.start];
+        const out = [];
+        const knee = angle3(k.hip, k.kn, k.an);
+        out.push(check('knees', 'Soft, fixed knees', knee, grade(knee, [145, 180], [130, 180]), {
+          display: `${r0(knee)}° at the bottom`, target: 'Knees slightly bent and staying put', joint: 'kn', weight: 1.5,
+          cue: 'Keep a soft, fixed knee and push your hips straight back.',
+          drill: 'Dowel hip hinges.',
+        }));
+        const backAngle = 90 - fromVertical(k.hip, k.sh);
+        out.push(check('hinge', 'Hinge depth', backAngle, grade(backAngle, [-5, 40], [-5, 55]), {
+          display: `${r0(backAngle)}° above horizontal`, target: 'Torso close to parallel at the bottom', joint: 'sh', weight: 1.5,
+          cue: 'Push your hips further back until your torso is close to parallel, then stand up through the hips.',
+          drill: 'Banded good mornings.',
+        }));
+        const hipAtTop = top ? angle3(top.sh, top.hip, top.kn) : null;
+        out.push(check('lockout', 'Lockout', hipAtTop, grade(hipAtTop, [165, 180], [155, 180]), {
+          display: hipAtTop == null ? '—' : `${r0(hipAtTop)}° at the top`, target: 'Stand tall at the top', joint: 'hip',
+          cue: 'Squeeze your glutes to finish tall at the top of each rep.',
+          drill: 'Glute bridges.',
+        }));
+        return out.concat(tempoChecks(ctx, rep, { minDown: 1.2 }));
+      },
+    },
+
+    carry: {
+      label: 'Loaded carry',
+      icon: '🧳',
+      views: ['side', 'front'],
+      signalLabel: 'Trunk lean',
+      keyLabel: 'Middle of the carry',
+      keyIs: 'min',
+      target: null,
+      custom: 'carry',
+      tips: 'Walk past the phone side-on (posture), or toward it (shoulders level for suitcase and farmer carries). Whole body in frame.',
+      signal: (j, ctx) => (ctx && ctx.view === 'front' ? (visible(j.sh, j.osh) ? (Math.atan2(j.sh.y - j.osh.y, Math.abs(j.sh.x - j.osh.x) || 1e-6) * 180) / Math.PI : null) : visible(j.hip, j.sh) ? fromVertical(j.hip, j.sh) : null),
+    },
+
+    throw: {
+      label: 'Rotational throw',
+      icon: '🌀',
+      views: ['front'],
+      signalLabel: 'Shoulder turn',
+      keyLabel: 'Release',
+      keyIs: 'max',
+      target: null,
+      custom: 'throw',
+      tips: 'Face the camera from about 4 m with the whole body in frame (you throw across the picture). Works for med ball rotational throws, scoop tosses and any rotational throw or swing.',
+      signal: (j) => (visible(j.sh, j.osh) ? Math.abs(j.sh.x - j.osh.x) : null),
+    },
+
     plank: {
       label: 'Plank',
       icon: '🧱',
@@ -1512,7 +1903,8 @@
   // ---------- rep speed ----------
 
   // Point whose travel best tracks the bar/body for each lift.
-  const VELOCITY_POINT = { squat: 'hip', deadlift: 'hip', rdl: 'hip', lunge: 'hip', bss: 'hip', bench: 'wr', pushup: 'sh', ohp: 'wr', row: 'wr', pullup: 'sh', hipthrust: 'hip', frontsquat: 'hip', trapbar: 'hip', stepup: 'hip', pushpress: 'wr' };
+  // RDLs move the hips back more than down, so the bar (wrists) shows the lift's speed better.
+  const VELOCITY_POINT = { squat: 'hip', deadlift: 'hip', rdl: 'wr', lunge: 'hip', bss: 'hip', bench: 'wr', pushup: 'sh', ohp: 'wr', row: 'wr', pullup: 'sh', hipthrust: 'hip', frontsquat: 'hip', trapbar: 'hip', stepup: 'hip', pushpress: 'wr' };
 
   /*
    * Concentric speed per rep (body-lengths per second from the tracked point), and speed loss
@@ -1523,18 +1915,42 @@
     const key = VELOCITY_POINT[exercise];
     if (!key) return null;
     const up = exercise === 'ohp' ? (r) => [r.start, r.key] : (r) => [r.key, r.end];
+    // Real rep speed (idea 3): average speed over the middle 80% of the lifting phase (10% to 90% of
+    // the travel), so where the rep's ends happen to land doesn't change the number.
     for (const r of reps) {
       const [a, b] = up(r);
-      const pa = ctx.J[a][key], pb = ctx.J[b][key];
-      const dt = ctx.frames[b].t - ctx.frames[a].t;
-      r.velocity = pa && pb && dt > 0 ? Math.abs(pa.y - pb.y) / (ctx.L.leg || 1) / dt : null;
+      const ys = [];
+      for (let i = a; i <= b; i++) {
+        const p = ctx.J[i][key];
+        ys.push(p && p.v >= VIS_MIN ? { y: p.y, t: ctx.frames[i].t } : null);
+      }
+      const ok = ys.filter(Boolean);
+      if (ok.length < 3) {
+        r.velocity = null;
+        continue;
+      }
+      const y0 = ok[0].y, y1 = ok[ok.length - 1].y, travel = y1 - y0;
+      const at = (frac) => {
+        const target = y0 + travel * frac;
+        for (let i = 1; i < ok.length; i++) {
+          const p = ok[i - 1], q = ok[i];
+          if ((q.y - target) * (p.y - target) <= 0 && q.y !== p.y) return p.t + ((target - p.y) / (q.y - p.y)) * (q.t - p.t);
+        }
+        return null;
+      };
+      const t10 = at(0.1), t90 = at(0.9);
+      r.velocity = t10 != null && t90 != null && t90 > t10 ? (Math.abs(travel) * 0.8) / (ctx.L.leg || 1) / (t90 - t10) : null;
     }
     if (reps.length < 2) return null;
     const v = reps.map((r) => r.velocity).filter((x) => x != null);
     if (v.length < 2) return null;
     const best = Math.max(...v);
     const last = reps[reps.length - 1].velocity;
-    const loss = best ? Math.max(0, (best - last) / best) : 0;
+    let loss = best && last != null ? Math.max(0, (best - last) / best) : 0;
+    // Only flag slowing that's bigger than the set's rep-to-rep wobble.
+    const steps = v.slice(1).map((x, i) => Math.abs(x - v[i]) / best);
+    const wobble = median(steps) || 0;
+    if (loss <= wobble * 1.5) loss = Math.min(loss, 0.05);
     return check('velocity', 'Rep speed', loss, grade(loss, [0, 0.25], [0, 0.4]), {
       display: loss < 0.05 ? 'Consistent speed' : `${Math.round(loss * 100)}% slower by the last rep`,
       target: 'Speed loss under ~25% keeps reps crisp', weight: 0.5, reps: reps.length, off: 0,
@@ -1547,8 +1963,12 @@
   // ---------- running (gait) ----------
 
   // Local maxima of y (lowest on screen) with a minimum spacing, i.e. foot contacts.
-  function footContacts(ys, times, minGap = 0.22, prominence = 0.012) {
+  // One foot lands once per stride (two steps), so contacts of the same foot are at least ~0.4 s apart
+  // even when sprinting; the prominence grows with the foot's own rise so jitter can't add contacts (idea 4).
+  function footContacts(ys, times, minGap = 0.4, prominence = 0.012) {
     const s = smooth(ys, 1);
+    const lo = percentile(s, 0.05), hi = percentile(s, 0.95);
+    if (lo != null && hi != null) prominence = Math.max(prominence, (hi - lo) * 0.25);
     const peaks = [];
     for (let i = 1; i < s.length - 1; i++) {
       if (s[i] == null || s[i - 1] == null || s[i + 1] == null) continue;
@@ -1617,8 +2037,15 @@
       cue: lean != null && lean < 2 ? 'Lean slightly forward from your ankles (not your waist), as if falling into each step.' : 'You’re bending at the waist. Stand tall and lean from the ankles instead.',
       drill: 'Falling starts and hill strides to feel a whole-body lean.',
     }));
+    // Bounce per step (idea 4): the hip's rise and fall between one foot strike and the next, so a
+    // tilted camera or running toward it doesn't count as bounce.
     const hipY = J.map((j) => (visible(j.hip) ? j.hip.y : null));
-    const bounce = hipY.some((v) => v != null) ? (percentile(hipY, 0.95) - percentile(hipY, 0.05)) / (L.leg || 1) : null;
+    const perStep = [];
+    for (let k = 1; k < steps.length; k++) {
+      const seg = hipY.slice(steps[k - 1], steps[k] + 1).filter((v) => v != null);
+      if (seg.length >= 3) perStep.push(Math.max(...seg) - Math.min(...seg));
+    }
+    const bounce = perStep.length >= 2 ? median(perStep) / (L.leg || 1) : hipY.some((v) => v != null) ? (percentile(hipY, 0.95) - percentile(hipY, 0.05)) / (L.leg || 1) : null;
     checks.push(check('bounce', 'Vertical bounce', bounce, grade(bounce, [0, 0.11], [0, 0.15]), {
       display: bounce == null ? '—' : `${pct(bounce)}% of leg length`, target: '≤ 11% of leg length', joint: 'hip',
       cue: 'Direct your energy forward, not up. Run “low and smooth” with quicker steps.',
@@ -1642,6 +2069,163 @@
     // Key frame: the near-foot contact with the worst overstride.
     const worst = per.length ? per.reduce((a, b) => (b.overstride > a.overstride ? b : a)) : null;
     return { checks, contacts: { near, far }, cadence, keyIndex: worst ? worst.i : Math.floor(J.length / 2), suggestions };
+  }
+
+  // ---------- cleaning the tracked joints (ideas 1, 2, 9) ----------
+
+  // Left/right landmark pairs, grouped: the tracker sometimes swaps a whole group for a frame or two.
+  const SWAP_GROUPS = [
+    [[25, 26], [27, 28], [29, 30], [31, 32]], // legs
+    [[13, 14], [15, 16]], // arms
+    [[11, 12], [23, 24]], // shoulders and hips
+  ];
+
+  /*
+   * repairSwaps(frames) -> frames
+   * Where a group's left and right points sit closer to the other side's predicted position than to
+   * their own, the tracker swapped them: swap them back. Prediction is each point's last position
+   * plus its last movement, so legs crossing during a stride stay right.
+   */
+  function repairSwaps(frames) {
+    const out = frames.map((f) => ({ ...f, lm: f.lm.map((p) => p.slice()) }));
+    const d2 = (a, b) => (a && b ? (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 : 0);
+    let swaps = 0;
+    for (let i = 1; i < out.length; i++) {
+      const cur = out[i].lm, prev = out[i - 1].lm, prev2 = i > 1 ? out[i - 2].lm : prev;
+      const pred = (k) => (prev[k] && prev2[k] ? [prev[k][0] * 2 - prev2[k][0], prev[k][1] * 2 - prev2[k][1]] : prev[k]);
+      for (const group of SWAP_GROUPS) {
+        let keep = 0, flip = 0;
+        for (const [a, b] of group) {
+          keep += d2(cur[a], pred(a)) + d2(cur[b], pred(b));
+          flip += d2(cur[a], pred(b)) + d2(cur[b], pred(a));
+        }
+        // Only clear swaps: the flipped match is much better and the points moved a real distance.
+        if (flip < keep * 0.35 && keep > 0.0004) {
+          for (const [a, b] of group) [cur[a], cur[b]] = [cur[b], cur[a]];
+          swaps++;
+        }
+      }
+    }
+    out.swaps = swaps;
+    return out;
+  }
+
+  /*
+   * smoothFrames(frames) -> frames
+   * Steady joints (idea 1): each point's path is cleaned of one-frame spikes (median of 5) and then
+   * smoothed over about ±50 ms (Gaussian, so fast movements keep their shape). Points the camera
+   * couldn't see are skipped and filled from their neighbours.
+   */
+  function smoothFrames(frames, { sigma = 0.03 } = {}) {
+    const n = frames.length;
+    if (n < 5) return frames;
+    const out = frames.map((f) => ({ ...f, lm: f.lm.map((p) => p.slice()) }));
+    const T = frames.map((f) => f.t);
+    for (let k = 0; k < 33; k++) {
+      for (const c of [0, 1]) {
+        const raw = frames.map((f) => (f.lm[k] && (f.lm[k][3] ?? 1) >= 0.2 ? f.lm[k][c] : null));
+        // Median over ±40 ms (3 frames at 30 fps, 5 at 60) against single-frame spikes.
+        const med = raw.map((v, i) => {
+          if (v == null) return null;
+          const w = [v];
+          for (let j = i - 1; j >= 0 && T[i] - T[j] <= 0.04; j--) if (raw[j] != null) w.push(raw[j]);
+          for (let j = i + 1; j < n && T[j] - T[i] <= 0.04; j++) if (raw[j] != null) w.push(raw[j]);
+          w.sort((a, b) => a - b);
+          return w[Math.floor((w.length - 1) / 2)];
+        });
+        for (let i = 0; i < n; i++) {
+          if (med[i] == null) continue;
+          let s = 0, ws = 0;
+          for (let j = i; j >= 0 && T[i] - T[j] <= sigma * 2.5; j--) if (med[j] != null) (ws += Math.exp(-(((T[i] - T[j]) / sigma) ** 2) / 2)), (s += med[j] * Math.exp(-(((T[i] - T[j]) / sigma) ** 2) / 2));
+          for (let j = i + 1; j < n && T[j] - T[i] <= sigma * 2.5; j++) if (med[j] != null) (ws += Math.exp(-(((T[j] - T[i]) / sigma) ** 2) / 2)), (s += med[j] * Math.exp(-(((T[j] - T[i]) / sigma) ** 2) / 2));
+          out[i].lm[k][c] = +(s / ws).toFixed(5);
+        }
+      }
+    }
+    return out;
+  }
+
+  /*
+   * sideCorrect(frames, aspect) -> { frames, yaw } | null
+   * Angled camera (idea 9): the tracker's 3D points (metres around the hips) are turned to a true
+   * side-on view and drawn back into the picture at the athlete's size and place. Used when the
+   * camera is 15–60° off side-on and the 3D points are there.
+   */
+  function sideCorrect(frames, aspect) {
+    const withW = frames.filter((f) => f.w && f.w.length >= 33);
+    if (withW.length < frames.length * 0.8) return null;
+    const yaws = withW.map((f) => {
+      const l = f.w[23], r = f.w[24];
+      return Math.atan2(r[0] - l[0], r[2] - l[2]); // 0 = hips point straight at the camera's depth axis (side-on)
+    });
+    // Fold to the nearest side-on direction (hips along +z or -z).
+    const fold = (a) => {
+      let x = a;
+      while (x > Math.PI / 2) x -= Math.PI;
+      while (x < -Math.PI / 2) x += Math.PI;
+      return x;
+    };
+    const yaw = median(yaws.map(fold));
+    const deg0 = Math.abs(deg(yaw));
+    if (deg0 < 15 || deg0 > 60) return null;
+    const cos = Math.cos(-yaw), sin = Math.sin(-yaw);
+    // Scale: metres -> picture units, from the leg length seen in the picture vs in 3D.
+    const legPic = median(frames.map((f) => { const a = f.lm[23], b = f.lm[27]; return a && b ? Math.hypot((a[0] - b[0]) * aspect, a[1] - b[1]) : null; }));
+    const legW = median(withW.map((f) => { const a = f.w[23], b = f.w[27]; return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }));
+    if (!legPic || !legW) return null;
+    const scale = legPic / legW;
+    const out = frames.map((f) => {
+      if (!f.w || f.w.length < 33) return f;
+      const cx = ((f.lm[23][0] + f.lm[24][0]) / 2) * aspect, cy = (f.lm[23][1] + f.lm[24][1]) / 2;
+      const lm = f.w.map((p, i) => {
+        const x = p[0] * cos + p[2] * sin; // after turning, x runs along the athlete's facing direction
+        return [+((cx + x * scale) / aspect).toFixed(5), +(cy + p[1] * scale).toFixed(5), 0, f.lm[i][3]];
+      });
+      return { ...f, lm };
+    });
+    return { frames: out, yaw: deg(yaw) };
+  }
+
+  /*
+   * clean(frames, aspect, { view, exercise }) -> { frames, notes }
+   * The full cleaning pass analyze() runs first. Exposed so the video overlay draws the same steady joints.
+   */
+  function clean(frames, aspect = 16 / 9, { exercise = null, view = 'auto' } = {}) {
+    const notes = [];
+    let f = repairSwaps(frames);
+    if (f.swaps) notes.push({ id: 'swaps', n: f.swaps });
+    const ex = exercise && EXERCISES[exercise];
+    if (ex && view === 'auto' && ex.views[0] === 'side' && detectView(f, aspect) === 'angled') {
+      const c = sideCorrect(f, aspect);
+      if (c) (f = c.frames), notes.push({ id: 'angle', yaw: Math.round(Math.abs(c.yaw)) });
+    }
+    // Fast, explosive movements keep their sharp moments (foot strikes, catches): lighter smoothing.
+    const fast = ex && (ex.gait || ex.custom || FAST.includes(exercise));
+    return { frames: smoothFrames(f, { sigma: fast ? 0.012 : 0.03 }), notes };
+  }
+
+  const FAST = ['landing', 'lateralbound', 'clean', 'kbswing', 'pushpress'];
+
+  // ---------- slow motion (idea 7) ----------
+
+  /*
+   * slowMotionGuess(result) -> null | { scale, sure, text }
+   * Slow-motion clips stretch time, so tempo and speed read too slow. Running is corrected outright
+   * (no one runs at 60 steps a minute); for lifts it's a question for the athlete.
+   */
+  function slowMotionGuess(result) {
+    if (!result || result.error) return null;
+    if (result.cadence != null && result.cadence < 110) {
+      const scale = [2, 4, 8].find((s) => result.cadence * s >= 140 && result.cadence * s <= 215);
+      if (scale) return { scale, sure: true, text: `This clip looks like ${scale}× slow motion (cadence ${Math.round(result.cadence)} steps/min). Times were corrected.` };
+    }
+    const reps = result.reps || [];
+    if (reps.length >= 2 && result.times) {
+      const durs = reps.map((r) => result.times[r.end] - result.times[r.start]).filter((x) => x > 0);
+      const d = median(durs);
+      if (d != null && d > 7) return { scale: d > 20 ? 8 : 4, sure: false, text: `Each rep took about ${Math.round(d)} seconds. Was this filmed in slow motion?` };
+    }
+    return null;
   }
 
   // ---------- main entry ----------
@@ -1740,6 +2324,126 @@
     return { checks, keyIndex };
   }
 
+  // Loaded carries (idea 19): posture while walking. Side-on: tall trunk. Front-on: level shoulders, no side lean.
+  function analyzeCarry(ctx) {
+    const { J, frames, facing } = ctx;
+    const checks = [];
+    if (ctx.view === 'front') {
+      const tilt = J.map((j) => (visible(j.sh, j.osh) ? (Math.atan2(Math.abs(j.sh.y - j.osh.y), Math.abs(j.sh.x - j.osh.x) || 1e-6) * 180) / Math.PI : null));
+      const side = J.map((j) => (visible(j.hip, j.ohip, j.sh, j.osh) ? fromVertical(mid(j.hip, j.ohip), mid(j.sh, j.osh)) : null));
+      if (tilt.filter((x) => x != null).length < 10) return { error: 'Couldn’t see your shoulders. Walk toward the phone with your whole body in frame.' };
+      const t = median(tilt), sl = median(side);
+      checks.push(check('level', 'Shoulders level', t, grade(t, [0, 5], [0, 9]), {
+        display: `${r0(t)}° tilt`, target: 'Shoulders stay level (≤ 5°)', joint: 'sh', weight: 2,
+        cue: 'Stay level: don’t let the heavy side pull your shoulder down. Push the free hand out to the side if it helps.',
+        drill: 'Suitcase carries with a lighter weight, then side planks.',
+      }));
+      if (sl != null) checks.push(check('sidelean', 'No side lean', sl, grade(sl, [0, 5], [0, 9]), {
+        display: `${r0(sl)}° lean`, target: 'Trunk straight up and down', joint: 'hip', weight: 1.5,
+        cue: 'Stack your ribs over your pelvis and brace, like you’re standing tall against a wall.',
+        drill: 'Side planks and Pallof presses.',
+      }));
+    } else {
+      const lean = J.map((j) => (visible(j.hip, j.sh) ? signedLean(j.hip, j.sh, facing) : null));
+      if (lean.filter((x) => x != null).length < 10) return { error: 'Couldn’t see your trunk. Walk past the phone side-on with your whole body in frame.' };
+      const m = median(lean);
+      checks.push(check('tall', 'Tall posture', Math.abs(m), grade(Math.abs(m), [0, 8], [0, 14]), {
+        display: m < 0 ? `${r0(-m)}° leaning back` : `${r0(m)}° leaning forward`, target: 'Stand tall, trunk upright (≤ 8°)', joint: 'sh', weight: 2,
+        cue: 'Walk tall: ribs down, chin tucked, as if a string pulls the top of your head up.',
+        drill: 'Shorter, lighter carries with perfect posture.',
+      }));
+      const vals = lean.filter((x) => x != null);
+      const mean0 = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean0) ** 2, 0) / vals.length);
+      checks.push(check('steady', 'Steady trunk', sd, grade(sd, [0, 3], [0, 5]), {
+        display: sd <= 3 ? 'Steady' : 'Swaying', target: 'Trunk stays still as you walk', joint: 'hip', weight: 1,
+        cue: 'Take shorter, smoother steps and keep your trunk braced.',
+        drill: 'Slow marches holding the weight.',
+      }));
+    }
+    const dur = frames[frames.length - 1].t - frames[0].t;
+    checks.push(check('time', 'Time', dur, 'good', { display: `${Math.round(dur)} s filmed`, target: '', weight: 0, info: true }));
+    return { checks, keyIndex: Math.floor(J.length / 2) };
+  }
+
+  /*
+   * Rotational throws and swings, any sport (idea 20). Front-on. How far the hips and the shoulders are
+   * turned comes from the 3D points when the tracker gives them, otherwise from how narrow each line
+   * looks (a line turned 60° looks half as wide). Checks the base, the hip-shoulder separation, that the
+   * hips lead the shoulders, and trunk tilt at release.
+   */
+  function rotationSeries(ctx) {
+    const { J, frames } = ctx;
+    const has3D = frames.filter((f) => f.w).length >= frames.length * 0.8;
+    if (has3D) {
+      const ang = (f, a, b) => (f.w ? (Math.atan2(f.w[b][2] - f.w[a][2], f.w[b][0] - f.w[a][0]) * 180) / Math.PI : null);
+      return { hip: frames.map((f) => ang(f, 23, 24)), sh: frames.map((f) => ang(f, 11, 12)), threeD: true };
+    }
+    const width = (a, b) => J.map((j) => (visible(j[a], j[b]) ? Math.abs(j[a].x - j[b].x) : null));
+    const toAngle = (ws) => {
+      const max = percentile(ws, 0.95) || 1;
+      return ws.map((w) => (w == null ? null : (Math.acos(Math.min(1, w / max)) * 180) / Math.PI));
+    };
+    return { hip: toAngle(width('hip', 'ohip')), sh: toAngle(width('sh', 'osh')), threeD: false };
+  }
+
+  function analyzeThrow(ctx) {
+    const { J, frames, L } = ctx;
+    const rot = rotationSeries(ctx);
+    const hip = smooth(rot.hip, 1), sh = smooth(rot.sh, 1);
+    if (hip.filter((x) => x != null).length < 10) return { error: 'Couldn’t follow your hips and shoulders. Face the camera with your whole body in frame.' };
+    // Turning speed (degrees a second); release is the shoulders' fastest moment.
+    // Only turning toward the throw counts (turning back afterwards doesn't).
+    const turnDir = (s) => {
+      const s0 = s.find((v) => v != null);
+      let far = s0;
+      for (const v of s) if (v != null && Math.abs(v - s0) > Math.abs(far - s0)) far = v;
+      return far >= s0 ? 1 : -1;
+    };
+    const speed = (s) => {
+      const d = turnDir(s);
+      return s.map((v, i) => (i && v != null && s[i - 1] != null ? Math.max(0, d * (v - s[i - 1])) / Math.max(1e-3, frames[i].t - frames[i - 1].t) : 0));
+    };
+    const hs = speed(hip), ss = speed(sh);
+    let rel = 1;
+    for (let i = 1; i < ss.length; i++) if (ss[i] > ss[rel]) rel = i;
+    let hipPeak = 1;
+    for (let i = 1; i <= rel; i++) if (hs[i] > hs[hipPeak]) hipPeak = i;
+    // Separation: the biggest gap between how far the hips and the shoulders have turned before release.
+    let sep = 0, sepI = rel;
+    for (let i = 0; i <= rel; i++) if (hip[i] != null && sh[i] != null && Math.abs(hip[i] - sh[i]) > sep) (sep = Math.abs(hip[i] - sh[i])), (sepI = i);
+    const checks = [];
+    checks.push(check('separation', 'Hip-shoulder separation', sep, grade(sep, [25, 90], [15, 90]), {
+      display: `${r0(sep)}°${rot.threeD ? '' : ' (estimated from the picture)'}`, target: 'Hips open ≥ 25° ahead of the shoulders', joint: 'hip', weight: 2,
+      cue: 'Let your hips start the turn while your chest stays back a moment longer, like winding a spring.',
+      drill: 'Half-kneeling and step-behind med ball throws focusing on hips first.',
+    }));
+    const lead = frames[rel].t - frames[hipPeak].t;
+    checks.push(check('sequence', 'Hips lead', lead, grade(lead, [0.02, 2], [0, 2]), {
+      display: lead >= 0.02 ? `Hips peak ${Math.round(lead * 1000)} ms before the shoulders` : 'Shoulders and hips turn together', target: 'Hips reach top speed before the shoulders', joint: 'hip', weight: 1.5,
+      cue: 'Turn from the ground up: feet and hips first, then trunk, then arms.',
+      drill: 'Rotational med ball scoop tosses, starting slow and building speed.',
+    }));
+    const k = J[rel];
+    if (visible(k.an, k.oan)) {
+      const base = Math.abs(k.an.x - k.oan.x) / (L.leg || 1);
+      checks.push(check('base', 'Base width', base, grade(base, [0.55, 1.8], [0.4, 2.1]), {
+        display: `Feet ${Math.round(base * 100)}% of leg length apart`, target: 'Feet a bit wider than the hips', joint: 'an', weight: 1,
+        cue: base < 0.55 ? 'Widen your stance so you can push off the ground and turn.' : 'Bring your feet in a little so you can turn through the front hip.',
+        drill: 'Stance work with med ball scoop tosses.',
+      }));
+    }
+    if (visible(k.hip, k.ohip, k.sh, k.osh)) {
+      const tilt = fromVertical(mid(k.hip, k.ohip), mid(k.sh, k.osh));
+      checks.push(check('trunk', 'Trunk tilt at release', tilt, grade(tilt, [0, 30], [0, 40]), {
+        display: `${r0(tilt)}° from upright`, target: 'Trunk stays fairly tall (≤ 30°)', joint: 'sh', weight: 1,
+        cue: 'Stay tall through the throw: turn around your spine rather than falling sideways.',
+        drill: 'Tall-kneeling rotational throws.',
+      }));
+    }
+    return { checks, keyIndex: Math.max(0, Math.min(J.length - 1, sepI)) };
+  }
+
   function analyzeCut(ctx) {
     const { J, L } = ctx;
     const hh = J.map((j) => hipHeight(j, ctx));
@@ -1824,50 +2528,94 @@
    * analyze(frames, { exercise, aspect, view?: 'auto'|'side'|'front' })
    * -> { exercise, view, side, facing, reps, checks, score, suggestions, series, keyIndex }
    */
-  function analyze(frames, { exercise, aspect = 16 / 9, view = 'auto', limits = null } = {}) {
+  function analyze(frames, opts = {}) {
+    activeStandards = opts.standards || null;
+    try {
+      return analyzeInner(frames, opts);
+    } finally {
+      activeStandards = null;
+    }
+  }
+
+  function analyzeInner(frames, { exercise, aspect = 16 / 9, view = 'auto', limits = null, timeScale = 1, raw = false } = {}) {
     const ex = EXERCISES[exercise];
     if (!ex) throw new Error('Unknown exercise: ' + exercise);
-    const good = frames.filter((f) => f && f.lm && f.lm.length >= 33);
+    let good = frames.filter((f) => f && f.lm && f.lm.length >= 33);
     if (good.length < 5) return { exercise, label: ex.label, reps: [], checks: [], series: [], times: [], error: 'No person detected in the video. Make sure your whole body is in frame and well lit.', warnings: [] };
-    const side = chooseSide(good);
+    // Slow-motion clips: put times back to real time (idea 7).
+    if (timeScale && timeScale !== 1) good = good.map((f) => ({ ...f, t: +(f.t / timeScale).toFixed(4) }));
     const detected = detectView(good, aspect);
+    // Steady joints, swap repair and angle correction (ideas 1, 2, 9). raw: skip it (tests and comparisons).
+    const cleaned = raw ? { frames: good, notes: [] } : clean(good, aspect, { exercise, view });
+    good = cleaned.frames;
+    const corrected = cleaned.notes.find((n) => n.id === 'angle');
+    const side = chooseSide(good);
     const v = view === 'auto' ? (detected === 'angled' ? 'side' : detected) : view;
+    const swaps = cleaned.notes.find((n) => n.id === 'swaps');
     const facing = detectFacing(good, side, aspect);
     const J = good.map((f) => joints(f, side, aspect));
     const L = segmentLengths(good, side, aspect);
     const ctx = { frames: good, J, L, side, facing, view: v, aspect, screenRight: 1, limits };
     const series = J.map((j) => ex.signal(j, ctx));
     const warnings = [];
-    if (detected === 'angled') warnings.push('The camera looks angled. Film straight side-on (or straight from the front) for the most accurate numbers.');
+    if (corrected) warnings.push(`The camera was about ${corrected.yaw}° off side-on, so the app turned your 3D pose to a true side view. Straight side-on is still the most accurate.`);
+    else if (detected === 'angled') warnings.push('The camera looks angled. Film straight side-on (or straight from the front) for the most accurate numbers.');
     if (!ex.views.includes(v)) warnings.push(`${ex.label} is best analysed from the ${ex.views.join(' or ')}. Some checks were skipped.`);
     const quality = recordingQuality(good, aspect, exercise);
     for (const q of quality.issues) warnings.push(q.text);
 
     if (ex.custom) {
-      const c = (ex.custom === 'cut' ? analyzeCut : ex.custom === 'hold' ? analyzeHold : analyzeStart)(ctx);
+      const c = ({ cut: analyzeCut, hold: analyzeHold, carry: analyzeCarry, throw: analyzeThrow }[ex.custom] || analyzeStart)(ctx);
       if (c.error) return { exercise, label: ex.label, view: v, side, facing, L, reps: [], checks: [], series, times: good.map((f) => f.t), keyIndex: 0, error: c.error, warnings, quality };
-      return finish({ exercise, label: ex.label, view: v, detectedView: detected, side, facing, L, reps: [], checks: c.checks, series, keyIndex: c.keyIndex, warnings, quality, frames: good });
+      return finish({ exercise, label: ex.label, view: v, detectedView: detected, side, facing, L, reps: [], checks: c.checks, series, keyIndex: c.keyIndex, warnings, quality, frames: good, timeScale, corrected, swaps });
     }
 
     if (ex.gait) {
       const g = analyzeGait(ctx);
       const checks = g.checks;
-      return finish({ exercise, label: ex.label, view: v, detectedView: detected, side, facing, L, reps: [], contacts: g.contacts, cadence: g.cadence, checks, series, keyIndex: g.keyIndex, warnings, quality, frames: good });
+      return finish({ exercise, label: ex.label, view: v, detectedView: detected, side, facing, L, reps: [], contacts: g.contacts, cadence: g.cadence, checks, series, keyIndex: g.keyIndex, warnings, quality, frames: good, timeScale, corrected, swaps });
     }
 
-    const reps = detectReps(series, { keyIs: ex.keyIs, minRange: exercise === 'ohp' ? 30 : 25 });
+    const reps = detectReps(series, { keyIs: ex.keyIs, minRange: ex.minRange || (exercise === 'ohp' ? 30 : 25) });
     if (!reps.length) {
       return { exercise, label: ex.label, view: v, side, facing, L, reps: [], checks: [], series, times: good.map((f) => f.t), keyIndex: 0, error: `No complete ${ex.label.toLowerCase()} reps found. Check the exercise type and that the full movement is in frame.`, warnings, quality };
     }
     const repResults = reps.map((rep, i) => {
-      const checks = ex.evaluate(ctx, rep);
+      const checks = evaluateSteady(ex, ctx, rep);
       return { n: i + 1, ...rep, t: good[rep.key].t, checks, score: scoreOf(checks) };
     });
     const vel = velocityCheck(exercise, ctx, repResults);
     const checks = summarise(repResults);
     if (vel) checks.push(vel);
     const worst = repResults.reduce((a, b) => ((b.score ?? 100) < (a.score ?? 100) ? b : a));
-    return finish({ exercise, label: ex.label, view: v, detectedView: detected, side, facing, L, reps: repResults, checks, series, keyIndex: worst.key, keyRep: worst.n, warnings, quality, frames: good });
+    return finish({ exercise, label: ex.label, view: v, detectedView: detected, side, facing, L, reps: repResults, checks, series, keyIndex: worst.key, keyRep: worst.n, warnings, quality, frames: good, timeScale, corrected, swaps });
+  }
+
+  /*
+   * Grade a rep from the few frames around its key position, not one frame (idea 1): each check's
+   * median value across them wins, so one shaky frame can't pass or fail a rep.
+   */
+  function evaluateSteady(ex, ctx, rep) {
+    const T = ctx.frames;
+    const keys = [rep.key];
+    for (const d of [-2, -1, 1, 2]) {
+      const k = rep.key + d;
+      if (k > rep.start && k < rep.end && Math.abs(T[k].t - T[rep.key].t) <= 0.06) keys.push(k);
+    }
+    const runs = keys.map((k) => {
+      try {
+        return ex.evaluate(ctx, { ...rep, key: k });
+      } catch {
+        return null;
+      }
+    }).filter(Boolean);
+    if (runs.length <= 1) return runs[0] || ex.evaluate(ctx, rep);
+    return runs[0].map((c) => {
+      const vals = runs.map((r) => r.find((x) => x.id === c.id)).filter((x) => x && x.value != null && isFinite(x.value));
+      if (vals.length < 2) return c;
+      vals.sort((a, b) => a.value - b.value);
+      return vals[Math.floor((vals.length - 1) / 2)];
+    });
   }
 
   function finish(result) {
@@ -1927,12 +2675,13 @@
    * opts: { reps, fps, aspect, facing, depth, lean, heelLift, valgus, sag, hipsFirst, overstride, cadence, seconds }
    */
   function simulate(exercise, opts = {}) {
-    const o = { reps: 5, fps: 15, aspect: 16 / 9, facing: 1, repSeconds: exercise === 'landing' || exercise === 'lateralbound' ? 1.8 : exercise === 'nordic' ? 6 : exercise === 'kbswing' ? 1.5 : 2.4, ...((exercise === 'landing' || exercise === 'cut' || exercise === 'lateralbound') && !opts.view ? { view: 'front' } : {}), ...(exercise === 'cut' ? { reps: 1 } : {}), ...opts };
+    const FRONT_SIM = ['landing', 'cut', 'lateralbound', 'laterallunge', 'throw'];
+    const o = { reps: 5, fps: 15, aspect: 16 / 9, facing: 1, repSeconds: exercise === 'landing' || exercise === 'lateralbound' ? 1.8 : exercise === 'nordic' ? 6 : exercise === 'kbswing' ? 1.5 : exercise === 'throw' ? 2 : 2.4, ...(FRONT_SIM.includes(exercise) && !opts.view ? { view: 'front' } : {}), ...(exercise === 'cut' || exercise === 'throw' ? { reps: 1 } : {}), ...opts };
     const A = o.aspect;
     const S = { shin: 0.2, thigh: 0.21, torso: 0.26, upper: 0.15, fore: 0.14, foot: 0.07, heelAnkle: 0.035, head: 0.085 };
     const f = o.facing;
     const frames = [];
-    const total = exercise === 'running' || exercise === 'sprintstart' || exercise === 'plank' ? o.seconds || (exercise === 'sprintstart' ? 2 : exercise === 'plank' ? 25 : 8) : o.reps * o.repSeconds + 0.6;
+    const total = exercise === 'running' || exercise === 'sprintstart' || exercise === 'plank' || exercise === 'carry' ? o.seconds || (exercise === 'sprintstart' ? 2 : exercise === 'plank' ? 25 : 8) : o.reps * o.repSeconds + 0.6;
     const n = Math.round(total * o.fps);
     const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
     for (let i = 0; i < n; i++) {
@@ -1976,6 +2725,14 @@
       else if (exercise === 'nordic') pose = simNordic(p, S, o, f);
       else if (exercise === 'plank') pose = simPlank(t, S, o, f);
       else if (exercise === 'lateralbound') pose = simBoundLanding(p, S, o);
+      else if (exercise === 'sldl') pose = simSLDL(p, S, o, f);
+      else if (exercise === 'laterallunge') pose = simLateralLunge(p, S, o);
+      else if (exercise === 'pistol') pose = simPistol(p, S, o, f);
+      else if (exercise === 'jumpsquat') pose = simJumpSquat(cyc, S, o, f);
+      else if (exercise === 'snatch') pose = simSnatch(p, S, o, f);
+      else if (exercise === 'goodmorning') pose = simGoodMorning(p, S, o, f);
+      else if (exercise === 'carry') pose = simCarry(t, S, o, f);
+      else if (exercise === 'throw') pose = simThrow(cyc, S, o);
       frames.push({ t: +t.toFixed(3), lm: toLandmarks(pose, A, o.view === 'front') });
     }
     return { frames, aspect: A, width: 1280, height: Math.round(1280 / A), duration: total };
@@ -2206,6 +2963,171 @@
     pose.oel = add(sh, dir(180 - swing, f), S.upper);
     pose.owr = add(pose.oel, dir(180 - swing - 95, f), S.fore);
     return pose;
+  }
+
+  // ---------- Motiq 1.7 simulations ----------
+
+  // Single-leg RDL: near leg stands with a soft knee, the back leg rises in line with the torso (o.drop lets it hang).
+  function simSLDL(p, S, o, f) {
+    const an = { x: 0.85, y: 0.86, v: 1 };
+    const kn = add(an, dir(lerp(0, o.squat ? 28 : 8, p), f), S.shin);
+    const hip = add(kn, dir(lerp(0, o.squat ? -70 : -22, p), f), S.thigh);
+    const torsoA = lerp(0, o.torso ?? 70, p);
+    const sh = add(hip, dir(torsoA, f), S.torso);
+    const legA = 180 + torsoA * (1 - (o.drop ?? 0)) - 4;
+    const okn = add(hip, dir(legA, f), S.thigh);
+    const oan = add(okn, dir(legA + 6, f), S.shin);
+    const sway = (o.wobble || 0) * Math.sin(p * Math.PI * 3);
+    const shift = (pt) => ({ ...pt, x: pt.x + sway });
+    const arm = S.upper + S.fore;
+    const wr = { x: sh.x, y: sh.y + arm * 0.98, v: 1 };
+    const el = { x: sh.x, y: sh.y + S.upper, v: 1 };
+    const pose = { an: shift(an), kn, hip, sh, el, wr, ...feet(shift(an), S, f), okn, oan, ohip: { ...hip }, ohe: { x: oan.x - f * 0.03, y: oan.y - 0.005, v: 1 }, oft: { x: oan.x + f * 0.02, y: oan.y + 0.03, v: 1 }, nose: add(sh, dir(torsoA + 5, f), S.head) };
+    return pose;
+  }
+
+  // Lateral lunge, front-on: hips move over the near (left of picture) foot and drop; o.valgus pulls that knee in.
+  function simLateralLunge(p, S, o) {
+    const A = o.aspect || 16 / 9, cx = 0.5 * A;
+    const an = { x: cx - 0.3, y: 0.86, v: 1 }, oan = { x: cx + 0.3, y: 0.86, v: 1 };
+    const standH = Math.sqrt((S.shin + S.thigh) ** 2 - 0.22 ** 2);
+    const hc = { x: lerp(cx, cx - 0.18, p), y: 0.86 - lerp(standH * 0.98, standH * (1 - (o.depth ?? 0.38)), p), v: 1 };
+    const hip = { x: hc.x - 0.07, y: hc.y, v: 1 }, ohip = { x: hc.x + 0.07, y: hc.y, v: 1 };
+    const kn = { x: lerp((hip.x + an.x) / 2, an.x - 0.04, p) + (o.valgus || 0) * p, y: (hip.y + an.y) / 2 + 0.02 * p, v: 1 };
+    const okn = { x: (ohip.x + oan.x) / 2, y: (ohip.y + oan.y) / 2 - (o.bendTrail || 0) * p, v: 1 };
+    const tilt = lerp(0, o.lean ?? 15, p);
+    const shc = add(hc, dir(-tilt, 1), S.torso);
+    const sh = { x: shc.x - 0.1, y: shc.y, v: 1 }, osh = { x: shc.x + 0.1, y: shc.y, v: 1 };
+    const pose = { an, oan, hip, ohip, kn, okn, sh, osh, el: { x: sh.x, y: sh.y + S.upper, v: 1 }, oel: { x: osh.x, y: osh.y + S.upper, v: 1 }, wr: { x: sh.x, y: sh.y + S.upper + S.fore, v: 1 }, owr: { x: osh.x, y: osh.y + S.upper + S.fore, v: 1 }, nose: { x: shc.x, y: shc.y - S.head, v: 1 } };
+    pose.he = { x: an.x, y: an.y + 0.03, v: 1 };
+    pose.ohe = { x: oan.x, y: oan.y + 0.03, v: 1 };
+    pose.ft = { x: an.x - 0.02, y: an.y + 0.035, v: 1 };
+    pose.oft = { x: oan.x + 0.02, y: oan.y + 0.035, v: 1 };
+    return pose;
+  }
+
+  // Single-leg squat. Front-on: stand on the near leg, the other foot held up in front; o.valgus, o.hipDrop.
+  // Side-on: a squat on the near leg with the other leg held out in front.
+  function simPistol(p, S, o, f) {
+    if (o.view !== 'front') {
+      const base = simSquat(p, S, { ...o, depth: o.depth ?? -105, lean: o.lean ?? 35 }, f);
+      const okn = add(base.hip, dir(lerp(180, 100, p), f), S.thigh);
+      const oan = add(okn, dir(lerp(180, 95, p), f), S.shin);
+      return { ...base, ohip: { ...base.hip }, okn, oan, ohe: { x: oan.x - f * 0.01, y: oan.y + 0.02, v: 1 }, oft: { x: oan.x + f * 0.05, y: oan.y - 0.01, v: 1 } };
+    }
+    const A = o.aspect || 16 / 9, cx = 0.5 * A;
+    const an = { x: cx - 0.06, y: 0.86, v: 1 };
+    const sink = lerp(0, 0.24, p);
+    const hip = { x: cx - 0.07, y: 0.86 - (S.shin + S.thigh) * 0.98 + sink, v: 1 };
+    const ohip = { x: cx + 0.07, y: hip.y + (o.hipDrop || 0) * p, v: 1 };
+    const kn = { x: lerp((hip.x + an.x) / 2, an.x, p) + (o.valgus || 0) * p, y: (hip.y + an.y) / 2, v: 1 };
+    const okn = { x: ohip.x + 0.01, y: ohip.y + S.thigh * 0.4, v: 1 };
+    const oan = { x: ohip.x + 0.01, y: Math.min(0.8, okn.y + 0.05), v: 1 };
+    const shc = { x: cx, y: hip.y - S.torso, v: 1 };
+    const sh = { x: cx - 0.1, y: shc.y, v: 1 }, osh = { x: cx + 0.1, y: shc.y, v: 1 };
+    return { an, oan, hip, ohip, kn, okn, sh, osh, el: { x: sh.x - 0.02, y: sh.y + S.upper * 0.5, v: 1 }, oel: { x: osh.x + 0.02, y: osh.y + S.upper * 0.5, v: 1 }, wr: { x: sh.x, y: sh.y + 0.02, v: 1 }, owr: { x: osh.x, y: osh.y + 0.02, v: 1 }, nose: { x: cx, y: shc.y - S.head, v: 1 }, he: { x: an.x, y: an.y + 0.03, v: 1 }, ft: { x: an.x - 0.02, y: an.y + 0.035, v: 1 }, ohe: { x: oan.x, y: oan.y + 0.03, v: 1 }, oft: { x: oan.x + 0.02, y: oan.y + 0.035, v: 1 } };
+  }
+
+  // Jump squat: dip, drive up, flight, land and sink. o.stiff lands without bending, o.short leaves the knees bent at takeoff.
+  function simJumpSquat(p, S, o, f) {
+    const c = p; // 0..1 per rep (p is the rep's phase here)
+    let bend, lift = 0;
+    if (c < 0.3) bend = Math.sin((c / 0.3) * (Math.PI / 2)) * 1;
+    else if (c < 0.42) bend = 1 - (c - 0.3) / 0.12;
+    else if (c < 0.62) (bend = o.short ? 0.35 : 0), (lift = Math.sin(((c - 0.42) / 0.2) * Math.PI) * 0.12);
+    else if (c < 0.8) bend = Math.sin(((c - 0.62) / 0.18) * Math.PI) * (o.stiff ? 0.05 : 0.6);
+    else bend = 0;
+    const pose = o.view === 'front' ? simFrontSquat(bend, S, { ...o, depth: -75 }) : simSquat(bend, S, { depth: -75, lean: 30 }, f);
+    const up = (pt) => (pt ? { ...pt, y: pt.y - lift } : pt);
+    const out = {};
+    for (const [k, v] of Object.entries(pose)) out[k] = up(v);
+    return out;
+  }
+
+  // Snatch: hang, extend, pull under and catch overhead. o.extension stops short, o.bent catches with bent arms, o.forward catches in front.
+  function simSnatch(p, S, o, f) {
+    const an = { x: 0.85, y: 0.86, v: 1 };
+    const q = Math.min(1, p / 0.55), r = Math.max(0, (p - 0.55) / 0.45);
+    const shinA = lerp(20, 0, q) + 25 * r;
+    const kn = add(an, dir(shinA, f), S.shin);
+    const thighA = lerp(-45, o.extension ? -o.extension : 0, q) - 50 * r;
+    const hip = add(kn, dir(thighA, f), S.thigh);
+    const torsoA = lerp(40, 0, q) + 12 * r;
+    const sh = add(hip, dir(torsoA, f), S.torso);
+    const arm = S.upper + S.fore;
+    let wr, el;
+    if (r === 0) {
+      wr = { x: lerp(an.x + f * 0.05, hip.x + f * 0.02, q), y: lerp(sh.y + arm * 0.95, sh.y + arm * 0.9, q), v: 1 };
+      el = ik2(sh, wr, S.upper, S.fore, f);
+    } else {
+      const reach = arm * (o.bent ? 0.8 : 0.9995);
+      const target = { x: an.x + f * (o.forward || 0.01), y: sh.y - Math.sqrt(Math.max(0, reach * reach - (an.x + f * (o.forward || 0.01) - sh.x) ** 2)) };
+      if (!o.bent) target.y += 0.0005;
+      wr = { x: lerp(hip.x, target.x, r), y: lerp(sh.y + arm * 0.9, target.y, r), v: 1 };
+      el = ik2(sh, wr, S.upper, S.fore, -f);
+    }
+    return { an, kn, hip, sh, el, wr, ...feet(an, S, f), nose: add(sh, dir(torsoA, f), S.head) };
+  }
+
+  // Good morning: bar on the back (hands by the shoulders), hinge with soft knees.
+  function simGoodMorning(p, S, o, f) {
+    const pose = simRDL(p, S, { ...o, torso: o.torso ?? 75 }, f);
+    pose.el = add(pose.sh, dir(lerp(200, 200 + 75, p), f), S.upper * 0.7);
+    pose.wr = add(pose.el, dir(lerp(20, 95, p), f), S.fore * 0.6);
+    return pose;
+  }
+
+  // Loaded carry: walking at a steady pace. Side: o.lean, o.sway. Front: o.tilt (shoulders, degrees), o.side (trunk lean).
+  function simCarry(t, S, o, f) {
+    const step = Math.sin(t * Math.PI * 2 * 0.9);
+    if (o.view === 'front') {
+      const A = o.aspect || 16 / 9, cx = 0.5 * A;
+      const hipY = 0.86 - (S.shin + S.thigh) * 0.98 - 0.005 * Math.abs(step);
+      const hip = { x: cx - 0.07, y: hipY, v: 1 }, ohip = { x: cx + 0.07, y: hipY, v: 1 };
+      const lean = o.side || 0;
+      const shc = add({ x: cx, y: hipY }, dir(-lean, 1), S.torso);
+      const tl = Math.tan(rad(o.tilt || 0)) * 0.1;
+      const sh = { x: shc.x - 0.1, y: shc.y + tl, v: 1 }, osh = { x: shc.x + 0.1, y: shc.y - tl, v: 1 };
+      const an = { x: cx - 0.06, y: 0.86 - Math.max(0, step) * 0.02, v: 1 }, oan = { x: cx + 0.06, y: 0.86 - Math.max(0, -step) * 0.02, v: 1 };
+      return { an, oan, hip, ohip, kn: { x: an.x, y: (hip.y + an.y) / 2, v: 1 }, okn: { x: oan.x, y: (ohip.y + oan.y) / 2, v: 1 }, sh, osh, el: { x: sh.x - 0.01, y: sh.y + S.upper, v: 1 }, oel: { x: osh.x + 0.01, y: osh.y + S.upper, v: 1 }, wr: { x: sh.x - 0.01, y: sh.y + S.upper + S.fore, v: 1 }, owr: { x: osh.x + 0.01, y: osh.y + S.upper + S.fore, v: 1 }, nose: { x: shc.x, y: shc.y - S.head, v: 1 }, he: { x: an.x, y: an.y + 0.03, v: 1 }, ft: { x: an.x - 0.02, y: an.y + 0.035, v: 1 }, ohe: { x: oan.x, y: oan.y + 0.03, v: 1 }, oft: { x: oan.x + 0.02, y: oan.y + 0.035, v: 1 } };
+    }
+    const hip = { x: 0.9, y: 0.86 - (S.shin + S.thigh) * 0.98, v: 1 };
+    const leg = (s) => {
+      const kn = add(hip, dir(180 - 18 * s, f), S.thigh);
+      const an = add(kn, dir(180 - 18 * s + 10 * Math.max(0, -s), f), S.shin);
+      return { kn, an, ...feet(an, S, f) };
+    };
+    const a = leg(step), b = leg(-step);
+    const ground = Math.max(a.an.y, b.an.y), dy = 0.86 - ground;
+    const sh0 = { x: hip.x, y: hip.y + dy };
+    const lean = (o.lean ?? 2) + (o.sway || 0) * Math.sin(t * 7);
+    const sh = add(sh0, dir(lean, f), S.torso);
+    const pose = { hip: { ...hip, y: hip.y + dy }, sh, el: { x: sh.x, y: sh.y + S.upper, v: 1 }, wr: { x: sh.x, y: sh.y + S.upper + S.fore, v: 1 }, nose: add(sh, dir(lean, f), S.head) };
+    for (const k of ['kn', 'an', 'he', 'ft']) {
+      pose[k] = { ...a[k], y: a[k].y + dy };
+      pose['o' + k] = { ...b[k], y: b[k].y + dy };
+    }
+    pose.ohip = { ...pose.hip };
+    pose.osh = { ...sh };
+    return pose;
+  }
+
+  // Rotational throw, front-on: hips turn first, shoulders follow (o.together turns them together, o.narrow stance).
+  function simThrow(p, S, o) {
+    const A = o.aspect || 16 / 9, cx = 0.5 * A;
+    const hipT = Math.max(0, Math.min(1, (p - 0.2) / 0.35));
+    const shT = Math.max(0, Math.min(1, (p - (o.together ? 0.2 : 0.35)) / 0.3));
+    // Turn angles from the start (wind-up has the shoulders turned back).
+    const hipRot = lerp(10, 80, hipT), shRot = lerp(o.together ? 10 : 45, 85, shT) * (shT > 0 ? 1 : 1);
+    const hw = 0.16 * Math.abs(Math.cos(rad(hipRot))), sw = 0.24 * Math.abs(Math.cos(rad(shRot)));
+    const base = o.narrow ? 0.12 : 0.34;
+    const an = { x: cx - base / 2, y: 0.86, v: 1 }, oan = { x: cx + base / 2, y: 0.86, v: 1 };
+    const hipY = 0.86 - (S.shin + S.thigh) * 0.95;
+    const hip = { x: cx - hw / 2, y: hipY, v: 1 }, ohip = { x: cx + hw / 2, y: hipY, v: 1 };
+    const shY = hipY - S.torso;
+    const sh = { x: cx - sw / 2, y: shY, v: 1 }, osh = { x: cx + sw / 2, y: shY, v: 1 };
+    const kn = { x: (hip.x + an.x) / 2, y: (hipY + 0.86) / 2, v: 1 }, okn = { x: (ohip.x + oan.x) / 2, y: (hipY + 0.86) / 2, v: 1 };
+    return { an, oan, hip, ohip, kn, okn, sh, osh, el: { x: sh.x, y: shY + S.upper * 0.7, v: 1 }, oel: { x: osh.x, y: shY + S.upper * 0.7, v: 1 }, wr: { x: cx, y: shY + 0.12, v: 1 }, owr: { x: cx + 0.02, y: shY + 0.12, v: 1 }, nose: { x: cx, y: shY - S.head, v: 1 }, he: { x: an.x, y: an.y + 0.03, v: 1 }, ft: { x: an.x - 0.02, y: an.y + 0.035, v: 1 }, ohe: { x: oan.x, y: oan.y + 0.03, v: 1 }, oft: { x: oan.x + 0.02, y: oan.y + 0.035, v: 1 } };
   }
 
   // Joints object -> 33 BlazePose landmarks (normalised). Side view mirrors missing far-side joints.
