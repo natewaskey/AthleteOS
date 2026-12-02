@@ -2000,7 +2000,8 @@
       const bg = controller.background;
       job = null;
       if (form.closest('dialog') && form.closest('dialog').open) form.closest('dialog').close();
-      const msg = an.score != null ? `Form check ready · score ${an.score}` : 'Form check ready';
+      const shaky = root.FormPro && root.FormPro.filmAgain(result);
+      const msg = shaky ? 'Form check ready · the camera didn’t see enough, see why' : an.score != null ? `Form check ready · score ${an.score}` : 'Form check ready';
       if (bg) {
         scanPill(`<span>✓ ${esc(msg)}</span><b>View</b>`, { id: an.id, tone: 'done' });
         setTimeout(() => {
