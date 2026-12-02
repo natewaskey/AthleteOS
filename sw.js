@@ -1,5 +1,5 @@
 // Offline-first cache for the static app shell. Bump CACHE when shipping changes.
-const CACHE = 'athleteos-v59';
+const CACHE = 'athleteos-v60';
 const SHARE_CACHE = 'motiq-share';
 // The 3D engine (vendor/three) and camera tracking (vendor/mediapipe) aren't here: they download the
 // first time they're used and are cached then, which keeps the first visit small.

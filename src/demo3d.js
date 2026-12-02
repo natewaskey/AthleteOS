@@ -298,6 +298,8 @@
 
   // Scene centre and size over one loop, for the camera.
   const FIT = {};
+  // Demos switch to recorded motion once it loads (exercise-demo.js loadMocap): measure them again.
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('motiq:mocap', () => { for (const k of Object.keys(FIT)) delete FIT[k]; });
   function fit(id) {
     if (FIT[id]) return FIT[id];
     const E = ED();

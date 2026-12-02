@@ -6,10 +6,20 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.5.0',
+      date: '2026-12-02',
+      title: 'One fix at a time',
+      items: [
+        ['target', 'Fix this first', 'Every form check now leads with the one change that matters most, the rep that shows it, and a drill. The other notes wait below until it passes.'],
+        ['grid', 'Your rep vs the correct rep', 'Jump straight to the rep with the problem, side by side with the target, or open it in 3D next to a correct rep.'],
+        ['play', 'Faster start', 'The motion recordings now load in the background after the app opens, so the first screen comes up sooner.'],
+      ],
+    },
     {
       version: '1.4.0',
       date: '2026-12-02',

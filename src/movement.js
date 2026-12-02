@@ -1882,6 +1882,31 @@
     return rest;
   }
 
+  /*
+   * The one fix to work on first: the failing check that matters most, weighed by how bad it is (most reps off),
+   * how much it counts toward the score, and how sure the camera is. Checks the camera couldn't see are skipped.
+   * Returns { id, title, cue, drill, display, target, off, reps, rep } (rep = the rep number that shows it best)
+   * or null when nothing needs fixing.
+   */
+  const CONF_W = { high: 1, medium: 0.8, low: 0.5 };
+  function topFix(result) {
+    if (!result || result.error) return null;
+    const cands = (result.checks || []).filter((c) => (c.status === 'bad' || c.status === 'warn') && c.cue && !c.info && !c.notMeasured);
+    if (!cands.length) return null;
+    const rank = (c) => (c.status === 'bad' ? 2 : 1) * (c.weight || 1) * (CONF_W[c.confidenceLevel] || 0.9) * (c.downgraded ? 0.5 : 1) * (c.reps ? 0.5 + 0.5 * ((c.off || 0) / c.reps) : 1);
+    const best = cands.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+    // The rep that shows it: a bad rep first, then a warning, and of those the lowest-scoring rep.
+    let rep = null;
+    for (const st of ['bad', 'warn']) {
+      const hits = (result.reps || []).filter((r) => (r.checks || []).some((c) => c.id === best.id && c.status === st));
+      if (hits.length) {
+        rep = hits.reduce((a, b) => ((b.score ?? 100) < (a.score ?? 100) ? b : a)).n;
+        break;
+      }
+    }
+    return { id: best.id, title: best.label, cue: best.cue, drill: best.drill || '', display: best.display || '', target: best.target || '', severity: best.status, off: best.off || 0, reps: best.reps || 0, rep };
+  }
+
   // Target pose at the key position for the comparison graphic, or null if not available.
   function idealPose(result, frame, aspect) {
     const ex = EXERCISES[result.exercise];
@@ -2387,6 +2412,7 @@
     segmentLengths,
     analyze,
     idealPose,
+    topFix,
     scoreOf,
     simulate,
     footContacts,

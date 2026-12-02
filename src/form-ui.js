@@ -268,6 +268,27 @@
       <div id="form-detail" data-id="${an.id}"><div class="card empty"><div class="spinner"></div>Loading analysis…</div></div>`;
   }
 
+  // Fix this first: the one change that matters most, the rep that shows it, and the correct rep beside it.
+  function topFixCard(an, result) {
+    const f = M.topFix ? M.topFix(result) : null;
+    if (!f) return '';
+    const coach = ctx.role() === 'coach';
+    const has3D = root.Demo3D && root.Demo3D.supported() && result.framesRef && result.framesRef.length;
+    const how = root.HowTo && root.HowTo.forForm(an.exercise);
+    return `<section class="card top-fix ${f.severity}" aria-label="Fix this first">
+      <div class="top-fix-head"><span class="top-fix-tag">Fix this first</span><h3>${esc(f.title)}</h3>
+        <span class="muted small">${esc(f.display)}${f.target ? ` · target: ${esc(f.target)}` : ''}${f.reps > 1 ? ` · ${f.off} of ${f.reps} reps` : ''}</span></div>
+      <p class="top-fix-cue">${esc(f.cue)}</p>
+      ${f.drill ? `<p class="small muted" style="margin:.2rem 0 0">Drill: ${esc(f.drill)}</p>` : ''}
+      <div class="row" style="margin-top:.6rem;gap:.4rem;flex-wrap:wrap">
+        ${f.rep ? `<button type="button" class="btn btn-sm" data-form-action="show-fix" data-rep="${f.rep}">👁 Show me on rep ${f.rep}</button>` : ''}
+        ${has3D ? `<button type="button" class="btn btn-sm btn-primary" data-form-3d="${esc(an.id)}" data-rep="${f.rep || ''}"><span class="cube" aria-hidden="true"></span> ${coach ? 'Their' : 'Your'} rep vs the correct rep</button>` : ''}
+        ${how && root.ExerciseDemo ? `<button type="button" class="btn btn-sm btn-ghost" data-howto-demo="${esc(an.exercise)}" data-howto-kind="form">▶ Watch the correct rep</button>` : ''}
+      </div>
+      <p class="small muted" style="margin:.5rem 0 0">Work on just this one. The other notes are below and can wait until this passes.</p>
+    </section>`;
+  }
+
   // What this form check is changing in the athlete's upcoming sessions (formplan.js).
   function programCard(an) {
     const FP = root.FormPlan;
@@ -308,6 +329,7 @@
     return `
       ${(result.warnings || []).map((w) => `<div class="banner warn">${esc(w)}</div>`).join('')}
       ${FPl() ? FPl().fatigueBanner(result) : ''}
+      ${topFixCard(an, result)}
       ${programCard(an)}
       ${(() => { const f = firstOf(an); return f ? `<div class="row" style="margin-bottom:.5rem"><span class="muted small">First ${esc(exInfo(an.exercise).label.toLowerCase())} check: score ${f.score}</span>${ghostButton(f.id, an.id, '👻 Compare with your first check')}${an.videoId && f.videoId ? `<button type="button" class="btn btn-sm btn-ghost" data-form-sync="${esc(f.id)}:${esc(an.id)}">↔ Rep by rep</button>` : ''}</div>` : ''; })()}
       ${root.Demo3D && root.Demo3D.supported() ? `<div class="replay-row"><button type="button" class="btn btn-sm replay-3d-btn" data-form-3d="${esc(an.id)}"><span class="cube" aria-hidden="true"></span> 3D replay</button><span class="muted small">Spin your best rep in 3D next to the model rep.</span></div>` : ''}
@@ -727,9 +749,10 @@
   function suggestionsCard(an, result) {
     const coachName = ctx.coachName();
     const cues = an.coachCues;
-    const sug = result.suggestions || [];
+    const top = M.topFix ? M.topFix(result) : null;
+    const sug = (result.suggestions || []).filter((x) => !top || x.id !== top.id);
     return `<section class="card span-6">
-      <div class="card-head"><h3>Suggestions</h3></div>
+      <div class="card-head"><h3>${top ? 'After that' : 'Suggestions'}</h3></div>
       ${cues
         .map(
           (c) => `<div class="cue coach"><div class="small"><strong>${esc(coachName)}</strong> · ${esc(ctx.relTime(c.ts))}</div><div>${esc(c.text)}</div></div>`
@@ -745,7 +768,9 @@
               .join('')}</ol>`
           : result.error
             ? ''
-            : '<p>Nothing to fix here. Keep it up and add load gradually. 💪</p>'
+            : top
+              ? '<p class="muted">Nothing else for now. Fix the one above first.</p>'
+              : '<p>Nothing to fix here. Keep it up and add load gradually. 💪</p>'
       }
       ${ctx.role() === 'coach' ? `<form data-form-submit="cue" class="stack"><label>Add a coaching cue for ${esc(ctx.athleteName(ctx.athleteById(an.athleteId)) || 'the athlete')}
           <textarea name="text" rows="2" maxlength="1000" placeholder="e.g. Sit back into your heels and keep your chest proud" required></textarea></label>
@@ -1501,7 +1526,8 @@
   // One rep as a list of poses, normalised: ankle at the origin, leg length = 1, facing right.
   function repTrack(result, frames, aspect) {
     const reps = result.reps || [];
-    const best = reps.length ? reps.reduce((a, b) => ((b.score ?? 0) > (a.score ?? 0) ? b : a)) : null;
+    const asked = repN ? reps.find((r) => r.n === repN) : null;
+    const best = asked || (reps.length ? reps.reduce((a, b) => ((b.score ?? 0) > (a.score ?? 0) ? b : a)) : null);
     const [from, to] = best ? [best.start, best.end] : [0, frames.length - 1];
     const L = (result.L && result.L.leg) || 0.4;
     const f0 = M.joints(frames[from], result.side, aspect);
@@ -1643,7 +1669,7 @@
 
   // 3D replay: the best rep from the video as a 3D figure you can spin, with the model rep beside it (or overlaid).
   // Depth comes from the pose model's estimate from one camera, so it is approximate; height and timing are real.
-  async function open3D(id) {
+  async function open3D(id, repN = null) {
     const an = byId(id);
     const D3 = root.Demo3D;
     if (!an || !D3 || !root.Dialogs) return;
@@ -1690,7 +1716,7 @@
         <span class="v3d-hint">Drag to turn · pinch or scroll to zoom</span></div>
       <div class="row demo-controls" style="margin-top:.5rem">
         ${D3.controls('replay')}
-        <div class="segmented" role="group" aria-label="Clip"><button type="button" data-replay-clip="rep" aria-pressed="true">Best rep</button><button type="button" data-replay-clip="all" aria-pressed="false">Whole set</button></div>
+        <div class="segmented" role="group" aria-label="Clip"><button type="button" data-replay-clip="rep" aria-pressed="true">${asked ? `Rep ${asked.n}` : 'Best rep'}</button><button type="button" data-replay-clip="all" aria-pressed="false">Whole set</button></div>
         ${model ? `<div class="segmented" role="group" aria-label="Model"><button type="button" data-replay-layout="side" aria-pressed="true">Beside</button><button type="button" data-replay-layout="overlay" aria-pressed="false">Overlay</button><button type="button" data-replay-layout="off" aria-pressed="false">Off</button></div>` : ''}
         <div class="segmented" role="group" aria-label="Speed"><button type="button" data-replay-speed="0.5">0.5×</button><button type="button" data-replay-speed="1" aria-pressed="true">1×</button></div>
       </div>
@@ -1775,7 +1801,7 @@
 
   async function onClick(e) {
     const r3 = e.target.closest('[data-form-3d]');
-    if (r3) return open3D(r3.getAttribute('data-form-3d'));
+    if (r3) return open3D(r3.getAttribute('data-form-3d'), Number(r3.dataset.rep) || null);
     const rs = e.target.closest('[data-form-sync]');
     if (rs) {
       const [x, y] = rs.dataset.formSync.split(':');
@@ -1830,6 +1856,16 @@
         $$('[data-form-action=rep]').forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
         const h = el.closest('.grid').querySelector('.card-head h3');
         if (h) h.textContent = `You vs target · rep ${r.n}`;
+        return;
+      }
+      case 'show-fix': {
+        // Side by side with the target, on the rep that shows the problem, with the video paused there.
+        uiState.compareMode = 'side';
+        $$('[data-form-action=compare-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === 'side')));
+        const btn = $(`.rep-strip [data-form-action=rep][data-rep="${el.dataset.rep}"]`);
+        if (btn) btn.click();
+        const pc = $('.player-card');
+        if (pc) pc.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
       case 'compare-mode':

@@ -196,3 +196,18 @@ test('recording quality warns about cut-off bodies and a moving camera', () => {
   const shaky = sim.frames.map((f, i) => ({ t: f.t, lm: f.lm.map((p) => [p[0] + 0.06 * Math.sin(i / 3), p[1], p[2], p[3]]) }));
   assert.equal(M.recordingQuality(shaky, sim.aspect, 'squat').shaky, true);
 });
+
+test('top fix: the one most important failing check, and the rep that shows it', () => {
+  const clean = run('squat');
+  assert.equal(M.topFix(clean), null);
+  const shallow = run('squat', { depth: 0.6 });
+  const f = M.topFix(shallow);
+  assert.equal(f.id, 'depth');
+  assert.equal(f.severity, 'bad');
+  assert.ok(f.cue && f.rep >= 1 && f.rep <= shallow.reps.length);
+  // A check the camera couldn't see is never the top fix.
+  const hidden = { ...shallow, checks: shallow.checks.map((c) => (c.id === 'depth' ? { ...c, notMeasured: true } : c)) };
+  const g = M.topFix(hidden);
+  assert.ok(!g || g.id !== 'depth');
+  assert.equal(M.topFix({ error: 'no reps' }), null);
+});

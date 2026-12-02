@@ -3640,3 +3640,12 @@ a.more-item { text-decoration: none; color: inherit; }
 }
 #view .row > svg.spark { flex: 1 1 60px; min-width: 0; width: auto; max-width: 120px; }
 .rts-item { flex-wrap: wrap; }
+
+/* Form checker: the one fix to work on first */
+.top-fix { margin: 0 0 0.75rem; border-left: 4px solid var(--warn); background: linear-gradient(90deg, color-mix(in srgb, var(--warn) 10%, transparent), transparent 60%), var(--surface, transparent); }
+.top-fix.bad { border-left-color: var(--bad); background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 10%, transparent), transparent 60%), var(--surface, transparent); }
+.top-fix-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
+.top-fix-head h3 { margin: 0; }
+.top-fix-tag { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--bad); }
+.top-fix:not(.bad) .top-fix-tag { color: var(--warn); }
+.top-fix-cue { font-size: 1.05rem; margin: 0.4rem 0 0; }

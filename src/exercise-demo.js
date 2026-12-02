@@ -2843,7 +2843,8 @@
    * in DEMOS[id].frame, so variations built on it (vary) keep working; DEMOS[id].mocap takes over playback.
    * Cycles loop on the spot with the floor ticks moving at the runner's real speed, so planted feet don't slide.
    */
-  const MOCAP = typeof module !== 'undefined' && module.exports ? (() => { try { return require('./mocap-data.js'); } catch (e) { return null; } })() : root.MotiqMocap;
+  // The recordings (about 100 KB) load after the app has started, or as soon as a demo opens (loadMocap below).
+  let MOCAP = typeof module !== 'undefined' && module.exports ? (() => { try { return require('./mocap-data.js'); } catch (e) { return null; } })() : root.MotiqMocap || null;
   const CLIPS = {};
   function clip(key) {
     if (CLIPS[key]) return CLIPS[key];
@@ -2944,7 +2945,7 @@
       return { joints, props, hud, view, p3: P };
     };
   }
-  if (MOCAP) {
+  function applyMocap() {
     // Running at different speeds.
     for (const id of ['easy-jog']) useMocap(id, 'jog');
     for (const id of ['easy-run', 'long-run']) useMocap(id, 'run');
@@ -2977,6 +2978,35 @@
     }
     useMocap('bw-squat', 'squat', { hud: 'Sit between the heels, chest up, stand tall' });
     useMocap('shadow-box', 'box', { hud: 'Light feet, hands up, punch and return' });
+  }
+  if (MOCAP) applyMocap();
+  let mocapLoading = null;
+  function loadMocap() {
+    if (MOCAP) return Promise.resolve(true);
+    if (typeof document === 'undefined') return Promise.resolve(false);
+    if (!mocapLoading) {
+      mocapLoading = new Promise((resolve) => {
+        const me = document.querySelector('script[src$="src/exercise-demo.js"]');
+        const sc = document.createElement('script');
+        sc.src = new URL('mocap-data.js', me ? me.src : location.href.replace(/[^/]*$/, 'src/')).href;
+        sc.onload = () => {
+          MOCAP = root.MotiqMocap || null;
+          if (MOCAP) {
+            applyMocap();
+            // Anything measured from the old keyframes is measured again.
+            for (const c of [BOX, PLANT, SIDED]) for (const k of Object.keys(c)) delete c[k];
+            try { window.dispatchEvent(new CustomEvent('motiq:mocap')); } catch (e) { /* old browsers */ }
+          }
+          resolve(!!MOCAP);
+        };
+        sc.onerror = () => {
+          mocapLoading = null;
+          resolve(false);
+        };
+        document.head.appendChild(sc);
+      });
+    }
+    return mocapLoading;
   }
 
   // ---------- frames ----------
@@ -3186,7 +3216,7 @@
     return pts;
   }
 
-  const ExerciseDemo = { L, DEMOS, IDS, frame, mirror, sided, box, pose, sample, ik, reach, step, dist, angle, COURSES, LADDER };
+  const ExerciseDemo = { L, DEMOS, IDS, frame, mirror, sided, box, pose, sample, ik, reach, step, dist, angle, COURSES, LADDER, loadMocap };
 
   // ---------- browser: renderer and player ----------
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -3679,7 +3709,17 @@
         localStorage.setItem(k, v);
       } catch {}
     };
-    function open(id, { title = '', cues = [], avoid = '', setup = '', note = '', mode = null } = {}) {
+    function open(id, opts = {}) {
+      if (!MOCAP) {
+        loadMocap().then(() => openNow(id, opts));
+        return;
+      }
+      openNow(id, opts);
+    }
+    // Load the recordings once the app is up and idle, so the first screen isn't waiting on them.
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+    window.addEventListener('load', () => setTimeout(() => idle(() => loadMocap()), 2500), { once: true });
+    function openNow(id, { title = '', cues = [], avoid = '', setup = '', note = '', mode = null } = {}) {
       if (!DEMOS[id]) return;
       if (player) {
         cancelAnimationFrame(player.raf);
