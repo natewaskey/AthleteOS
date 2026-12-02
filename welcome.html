@@ -161,6 +161,7 @@ form.join button { justify-self: start; }
 .safe-grid .card svg { width: 28px; height: 28px; stroke: var(--good); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 10px; }
 
 /* about */
+.about.solo { grid-template-columns: minmax(0, 1fr); max-width: 820px; }
 .about { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 48px; align-items: center; }
 .founder { display: grid; justify-items: center; gap: 14px; text-align: center; }
 .founder .pic { width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; font: italic 700 72px var(--num); color: #061018; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 0 6px rgba(255,255,255,.06), 0 30px 60px -24px rgba(127,232,255,.55); overflow: hidden; }
@@ -404,11 +405,7 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
 </section>
 
 <section id="about">
-  <div class="about">
-    <div class="founder">
-      <div class="pic" aria-hidden="true">N</div>
-      <div><h3 style="margin:0">Nate</h3><small>Founder and coach · Nevada</small></div>
-    </div>
+  <div class="about solo">
     <div>
       <div class="eyebrow">About Motiq</div>
       <h2>Built by a coach, <b>tested by athletes</b></h2>
@@ -419,7 +416,6 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
         <div><b>Privacy first</b><span>No ads, no data selling, parents in the loop.</span></div>
         <div><b>Built with real teams</b><span>New features are tested with athletes first.</span></div>
       </div>
-      <p class="note">Questions, ideas or a team that wants in? Email <a href="mailto:waskey@toptierwins.com">waskey@toptierwins.com</a>.</p>
     </div>
   </div>
 </section>
