@@ -229,18 +229,20 @@
    * Latest shared check of each lift for each athlete, open faults, and re-checks due.
    */
   function teamBoard(analyses, athletes, now = Date.now()) {
-    const shared = analyses.filter((a) => real(a) && a.sharedWithCoach);
+    // Sample (demo) checks count here so a new coach sees how the board works.
+    const shared = analyses.filter((a) => a && a.score != null && a.sharedWithCoach);
     const count = {};
     for (const a of shared) count[a.exercise] = (count[a.exercise] || 0) + 1;
     const lifts = Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 8);
     const rows = athletes.map((ath) => {
       const mine = shared.filter((a) => a.athleteId === ath.id);
+      const asReal = mine.map((a) => (a.demo ? { ...a, demo: null } : a));
       const cells = {};
       let open = 0;
       for (const ex of lifts) {
         const latest = mine.filter((a) => a.exercise === ex).sort((a, b) => b.createdAt - a.createdAt)[0];
         if (!latest) continue;
-        const f = faultHistory(mine, ath.id, ex);
+        const f = faultHistory(asReal, ath.id, ex);
         const o = f.filter((x) => x.open).length;
         open += o;
         cells[ex] = { score: latest.score, analysisId: latest.id, open: o, fixed: f.filter((x) => x.fixed).length };

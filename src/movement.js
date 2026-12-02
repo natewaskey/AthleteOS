@@ -2236,7 +2236,7 @@
    * numbers come from its own simulated reps, so every movement the checker knows is covered.
    * The athlete confirms the guess; it's never applied silently.
    */
-  const FEATURE_W = [2.2, 1.6, 1.4, 1.6, 1.2, 1.6, 0.8, 1.2, 1.4, 1.6, 1.8, 0.9, 1.2, 1.2, 0.9, 0.9];
+  const FEATURE_W = [2.2, 1.6, 1.4, 1.6, 1.2, 1.6, 0.5, 0.7, 1.4, 1.6, 1.8, 0.9, 1.2, 1.2, 0.9, 0.9];
   function clipFeatures(frames, aspect = 16 / 9) {
     const good = frames.filter((f) => f && f.lm && f.lm.length >= 33);
     if (good.length < 8) return null;
@@ -2287,17 +2287,35 @@
     ];
   }
 
+  // Faulty versions too, so a shallow, leaning squat still looks like a squat (and not like a landing).
+  const PROTO_VARIANTS = {
+    squat: [{ depth: -60, lean: 55, heelLift: 0.03 }, { depth: -30 }, { lean: 50 }],
+    frontsquat: [{ depth: -40 }],
+    deadlift: [{ hipsFirst: true, torso: 80 }],
+    rdl: [{ squat: true }, { torso: 30 }],
+    lunge: [{ depth: 0.4, lean: 30 }],
+    bss: [{ depth: 0 }, { lean: 42 }],
+    bench: [{ depth: 0.2, butt: 0.08, forearm: 30 }],
+    pushup: [{ depth: 0.3, sag: 14 }],
+    ohp: [{ lean: 22, forward: 0.2 }],
+    running: [{ overstride: true, cadence: 150 }],
+    sldl: [{ squat: true }],
+    laterallunge: [{ depth: 0.14 }],
+    goodmorning: [{ torso: 30 }],
+  };
   let protoCache = null;
   function prototypes() {
     if (protoCache) return protoCache;
     protoCache = [];
     for (const [id, ex] of Object.entries(EXERCISES)) {
       for (const view of ex.views || ['side']) {
-        try {
-          const sim = simulate(id, { view, fps: 15 });
-          const f = clipFeatures(sim.frames, sim.aspect);
-          if (f) protoCache.push({ id, view, f });
-        } catch {}
+        for (const extra of [{}, ...(view === (ex.views || ['side'])[0] ? PROTO_VARIANTS[id] || [] : [])]) {
+          try {
+            const sim = simulate(id, { view, fps: 15, ...extra });
+            const f = clipFeatures(sim.frames, sim.aspect);
+            if (f) protoCache.push({ id, view, f });
+          } catch {}
+        }
       }
     }
     return protoCache;

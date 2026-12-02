@@ -317,14 +317,14 @@
     const coach = ctx.role() === 'coach';
     return `
       <button class="btn btn-sm btn-ghost" data-tab-link="form" style="margin-bottom:.5rem">‹ ${coach ? 'Team form checks' : 'Form analysis'}</button>
-      <div class="row" style="margin-bottom:1rem">
+      <div class="row form-head" style="margin-bottom:1rem">
         <div class="sport-dot lg" aria-hidden="true">${e.icon}</div>
         <div><h1 class="page-title" style="margin:0">${esc(e.label)}</h1>
           <div class="muted">${a ? esc(ctx.athleteName(a)) + ' · ' : ''}${esc(ctx.relTime(an.createdAt))}${an.demo ? ' · demo (simulated movement)' : ''}${an.timeScale ? ` · ${an.timeScale}× slow motion` : ''}</div></div>
         <div class="spacer"></div>
         <div class="row" style="gap:.4rem">
           ${!coach && !solo() && !an.sharedWithCoach ? '<button class="btn btn-primary" data-form-action="share">Send to coach</button>' : ''}
-          <button class="btn" data-form-action="share-card" title="Make an image of this result to share">⤴ Share</button>
+          <button class="btn" data-form-action="share-card" title="Make an image of this result to share">↗ Share</button>
           <details class="menu-more"><summary class="btn btn-ghost" aria-label="More">⋯</summary><div class="menu-pop">
             <label class="inline-select">Exercise <select data-form-field="exercise">${Object.entries(M.EXERCISES).map(([k, x]) => `<option value="${k}" ${k === an.exercise ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
             <label class="inline-select">Camera <select data-form-field="view">${['auto', 'side', 'front'].map((v) => `<option value="${v}" ${v === an.view ? 'selected' : ''}>${v === 'auto' ? 'Auto-detect' : v === 'side' ? 'Side-on' : 'Front-on'}</option>`).join('')}</select></label>
@@ -487,7 +487,7 @@
           ${fa ? '' : topFixCard(an, result)}
         </div>
       </div>
-      <div class="tabs form-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-form-action="tab" data-tab="${k}" aria-selected="${k === tab}">${l}${k === 'notes' && an.comments.length ? ` <span class="pill">${an.comments.length}</span>` : ''}</button>`).join('')}</div>
+      <div class="form-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-form-action="tab" data-ftab="${k}" aria-selected="${k === tab}">${l}${k === 'notes' && an.comments.length ? ` <span class="pill">${an.comments.length}</span>` : ''}</button>`).join('')}</div>
       ${panel(
         'checks',
         `<section class="card span-12">
@@ -1968,8 +1968,18 @@
       // Exercise auto-detect (idea 12): best guess now, confirmed on the result page.
       let guess = null;
       if (exercise === 'auto') {
-        const g = M.guessExercise(data.frames, data.aspect);
+        let g = M.guessExercise(data.frames, data.aspect);
         if (!g.length) throw new Error('Couldn’t tell which movement this is. Pick the exercise and try again.');
+        // A close guess that finds no reps is the wrong one: take the next that reads cleanly.
+        const reads = (id) => {
+          try {
+            return !M.analyze(data.frames, { exercise: id, aspect: data.aspect, view }).error;
+          } catch {
+            return false;
+          }
+        };
+        const ok = g.slice(0, 3).find((x) => reads(x.id));
+        if (ok) g = [ok, ...g.filter((x) => x !== ok)];
         exercise = g[0].id;
         guess = { ids: g.map((x) => x.id), confirmed: false };
       }
@@ -2390,7 +2400,7 @@
       case 'background':
         return toBackground();
       case 'tab': {
-        uiState.tab = el.dataset.tab;
+        uiState.tab = el.dataset.ftab;
         $$('[data-form-action=tab]').forEach((b) => b.setAttribute('aria-selected', String(b === el)));
         $$('[data-tab-panel]').forEach((p) => (p.hidden = p.dataset.tabPanel !== uiState.tab));
         return;
@@ -2476,7 +2486,7 @@
         // Side by side with the target, on the rep that shows the problem, with the video paused there.
         uiState.compareMode = 'side';
         uiState.tab = 'charts';
-        $$('[data-form-action=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === 'charts')));
+        $$('[data-form-action=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ftab === 'charts')));
         $$('[data-tab-panel]').forEach((p) => (p.hidden = p.dataset.tabPanel !== 'charts'));
         $$('[data-form-action=compare-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === 'side')));
         const btn = $(`.rep-strip [data-form-action=rep][data-rep="${el.dataset.rep}"]`);

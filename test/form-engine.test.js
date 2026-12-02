@@ -152,3 +152,12 @@ test('exercise auto-detect: each movement is in the top 3 guesses, even mirrored
   }
   assert.ok(top1 / n > 0.85, `top guess right ${top1}/${n}`);
 });
+
+test('exercise auto-detect still finds the movement when the form is off', () => {
+  const cases = [['squat', { depth: -45 }], ['squat', { lean: 55 }], ['squat', { depth: -62, lean: 58 }], ['deadlift', { hipsFirst: true, barDrift: 0.12, torso: 80 }], ['pushup', { sag: -14 }], ['bench', { touch: -0.3 }], ['landing', { valgus: 0.55 }], ['lunge', { depth: 0.5 }]];
+  for (const [id, o] of cases) {
+    const s = M.simulate(id, { fps: 30, ...o });
+    const g = M.guessExercise(s.frames, s.aspect).slice(0, 3).map((x) => x.id);
+    assert.ok(g.includes(id), `${id} ${JSON.stringify(o)}: ${g.join(', ')}`);
+  }
+});

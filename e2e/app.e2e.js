@@ -196,6 +196,8 @@ test('form checker: review queue, rep timeline, printable report, fast mode sett
   const queue = page.locator('.review-queue');
   await queue.locator('[data-form-open]').first().click();
   await page.waitForSelector('#form-detail .score-card', { timeout: 15000 });
+  // Result page: the answer up top, the rest in tabs.
+  await page.click('[data-form-action=tab][data-ftab=charts]');
   const body = await text(page);
   assert.match(body, /Rep by rep/i, 'rep timeline shows');
   // One top fix leads, with a button that jumps to the rep that shows it.
@@ -204,6 +206,7 @@ test('form checker: review queue, rep timeline, printable report, fast mode sett
     const show = page.locator('.top-fix [data-form-action=show-fix]');
     if (await show.count()) await show.click();
   }
+  await page.click('.menu-more > summary');
   const [popup] = await Promise.all([context.waitForEvent('page'), page.click('[data-form-action=report]')]);
   await popup.waitForLoadState();
   assert.match(await popup.content(), /Form report/);
@@ -350,8 +353,10 @@ test('accuracy update: more data points, camera accuracy page, coach filming set
   const id = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('athleteos:v1')); return (s.analyses.find((a) => a.exercise === 'squat') || s.analyses[0]).id; });
   await visit(page, 'form/' + id);
   await page.waitForSelector('#form-detail .score-card', { timeout: 15000 });
-  assert.match(await text(page), /More data points/);
   assert.ok(await page.locator('.trust').count(), 'trust labels on checks');
+  await page.click('[data-form-action=tab][data-ftab=data]');
+  assert.match(await text(page), /More data points/);
+  await page.click('[data-form-action=tab][data-ftab=checks]');
   await page.click('[data-val=open]');
   await page.waitForSelector('text=How accurate is the camera?');
   await page.click('[data-val=lab]');
@@ -520,6 +525,51 @@ test('admin account sees "You’re an admin" on the start screen', async () => {
   await page.waitForSelector('.admin-note');
   assert.match(await text(page), /You’re an admin/);
   assert.ok(await page.locator('[data-cloud=start-coach]').count(), 'admin can set up a team');
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
+
+test('form checker 1.7: front and centre, check from any exercise, tabbed results, team board', async () => {
+  const { context, page, errors } = await fresh({ viewport: { width: 390, height: 844 } });
+  await demoTeam(page);
+  await visit(page, 'today');
+  await page.waitForSelector('.tile-form');
+  // Check my form from the Today hero: three steps, Auto-detect when no exercise is given.
+  await page.click('.tile-form [data-form-action=new]');
+  await page.waitForSelector('#analyze-form .check-steps');
+  assert.match(await page.locator('[data-ex-picked]').innerText(), /Auto-detect|Squat|Lunge|Deadlift|Bench|Press/);
+  await page.click('#analyze-dialog [data-close]');
+  // From the exercise library, the exercise comes filled in.
+  await visit(page, 'library');
+  const btn = page.locator('.lib-card [data-form-action=new]').first();
+  const want = await btn.getAttribute('data-exercise');
+  await btn.click();
+  await page.waitForSelector('#analyze-form');
+  assert.equal(await page.evaluate(() => document.querySelector('#analyze-form').exercise.value), want);
+  await page.click('#analyze-dialog [data-close]');
+  // Result page: score and the one fix first, the rest in tabs.
+  const id = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('athleteos:v1')); return (s.analyses.find((a) => a.exercise === 'squat') || s.analyses[0]).id; });
+  await visit(page, 'form/' + id);
+  await page.waitForSelector('#form-detail .score-card', { timeout: 15000 });
+  assert.ok(await page.locator('.form-tabs [data-ftab]').count() === 5, 'five tabs');
+  assert.ok(await page.locator('[data-tab-panel=charts][hidden]').count(), 'charts start folded away');
+  await page.click('[data-form-action=tab][data-ftab=charts]');
+  assert.ok(await page.locator('#form-chart svg').isVisible());
+  // Coach: team form board and standards.
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('athleteos:v1')); s.session.role = 'coach'; localStorage.setItem('athleteos:v1', JSON.stringify(s)); });
+  await page.reload();
+  await page.waitForTimeout(300);
+  await visit(page, 'form');
+  await page.waitForSelector('.team-board', { timeout: 15000 });
+  await page.locator('.team-board [data-form-open]').first().click();
+  await page.waitForSelector('#form-detail .score-card', { timeout: 15000 });
+  const std = page.locator('[data-form-action=standard][data-level=strict]').first();
+  if (await std.count()) {
+    await std.click();
+    await page.waitForTimeout(300);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('athleteos:v1')).coach.formStandards);
+    assert.ok(saved && Object.keys(saved).length, 'team standard saved');
+  }
   assert.deepStrictEqual(errors, []);
   await context.close();
 });
