@@ -268,6 +268,12 @@
     });
     document.body.append(v);
     document.body.classList.add('doc-open');
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      document.removeEventListener('keydown', onKey);
+      closeDoc();
+    };
+    document.addEventListener('keydown', onKey);
     return true;
   }
 
