@@ -99,12 +99,18 @@ $$;
 -- Create a team; the creator is its first coach (or a solo athlete's private space).
 create or replace function public.create_team(team_name text, is_solo boolean default false, my_athlete_id text default null)
 returns public.teams language plpgsql security definer set search_path = public as $$
-declare t teams;
+declare t teams; allowed boolean;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  -- Invite-only (Motiq 1.6, see has_access at the end of this file). Checked only if it exists yet.
+  if to_regprocedure('public.has_access(uuid)') is not null then
+    execute 'select public.has_access($1)' into allowed using auth.uid();
+    if not allowed then raise exception 'Motiq is invite-only right now. Ask for an invite, or join your team with its code.'; end if;
+  end if;
   -- Invite-only pilot (Motiq 1.3, see app_config.pilot_only below).
   if not is_solo and coalesce((select c.pilot_only from app_config c limit 1), false)
-     and not exists (select 1 from beta_members b where b.user_id = auth.uid()) then
+     and not exists (select 1 from beta_members b where b.user_id = auth.uid())
+     and (to_regclass('public.invites') is null or not exists (select 1 from auth.users u join public.invites i on i.email = lower(u.email) where u.id = auth.uid())) then
     raise exception 'Motiq is invite-only right now. Enter your pilot code first.';
   end if;
   insert into teams (name, solo, created_by) values (coalesce(team_name, ''), is_solo, auth.uid()) returning * into t;
@@ -426,9 +432,13 @@ create policy org_admins_read on public.org_admins for select using (user_id = a
 
 -- Creates a school or club with the caller as admin; links the caller's coached team if given. Returns the code.
 create or replace function public.create_org(org_name text, t uuid default null) returns text language plpgsql security definer set search_path = public as $$
-declare o public.orgs;
+declare o public.orgs; allowed boolean;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if to_regprocedure('public.has_access(uuid)') is not null then
+    execute 'select public.has_access($1)' into allowed using auth.uid();
+    if not allowed then raise exception 'Motiq is invite-only right now.'; end if;
+  end if;
   insert into orgs (name) values (left(coalesce(org_name, ''), 80)) returning * into o;
   insert into org_admins (org_id, user_id) values (o.id, auth.uid());
   if t is not null and my_role(t) = 'coach' then update teams set org_id = o.id where id = t; end if;
@@ -475,10 +485,11 @@ grant execute on function public.create_org(text, uuid), public.link_team_to_org
 -- Deletes the caller's login and their data. Teams where they're the only coach are deleted with
 -- everything in them; an athlete's own records are tombstoned (so other devices drop them on sync).
 -- Videos in Storage are removed by the app first (Storage files can't be deleted from SQL).
-create or replace function public.delete_my_account() returns jsonb language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); m record; gone int := 0;
+-- The work is in delete_account_core so the admin page (Motiq 1.6) can use the same steps.
+create or replace function public.delete_account_core(uid uuid) returns jsonb language plpgsql security definer set search_path = public as $$
+declare m record; gone int := 0;
 begin
-  if uid is null then raise exception 'Sign in first'; end if;
+  if uid is null then raise exception 'No account'; end if;
   for m in select tm.team_id, tm.role, tm.athlete_id, t.solo from team_members tm join teams t on t.id = tm.team_id where tm.user_id = uid loop
     if m.solo or (m.role = 'coach' and not exists (select 1 from team_members x where x.team_id = m.team_id and x.role = 'coach' and x.user_id <> uid)) then
       delete from teams where id = m.team_id; -- cascades records, members, invites, parent links, wearable data
@@ -499,6 +510,13 @@ begin
   update guardian_links set guardian = null, guardian_name = '', consent_at = null where guardian = uid;
   delete from auth.users where id = uid; -- memberships and wearable connections cascade
   return jsonb_build_object('teams_deleted', gone);
+end $$;
+revoke all on function public.delete_account_core(uuid) from public, anon, authenticated;
+
+create or replace function public.delete_my_account() returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  return public.delete_account_core(auth.uid());
 end $$;
 revoke all on function public.delete_my_account() from public;
 grant execute on function public.delete_my_account() to authenticated;
@@ -722,3 +740,531 @@ begin
 end $$;
 revoke all on function public.delete_team(uuid, text) from public;
 grant execute on function public.delete_team(uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Motiq 1.6: admin login.
+-- The admin is a normal Motiq account listed in app_admins. There's no admin password: every admin_*
+-- function below checks app_admins on the server, so editing the website can't unlock anything.
+-- Make yourself admin once (SQL editor, your sign-in email):
+--   insert into public.app_admins (user_id) select id from auth.users where email = 'you@example.com';
+--
+-- Limits, because most athletes are minors:
+--   * The admin page shows accounts, teams, totals and consent status, never athletes' health data or videos.
+--   * To look inside a team (support), the admin opens a support view with a reason. It's read-only,
+--     ends after one hour, and follows the coach rule: an under-18 athlete's own data and videos stay
+--     hidden until a parent approves.
+--   * Everything done as admin goes in admin_log, which nobody can change through the app or API.
+-- ---------------------------------------------------------------------------------------------
+create table if not exists public.app_admins (
+  user_id uuid primary key references auth.users on delete cascade,
+  added_at timestamptz not null default now()
+);
+alter table public.app_admins enable row level security; -- no policies: nobody reads or writes it through the API
+revoke all on public.app_admins from anon, authenticated;
+
+create table if not exists public.admin_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  admin uuid,
+  admin_email text not null default '',
+  action text not null,
+  target text not null default '',
+  reason text not null default '',
+  detail jsonb
+);
+alter table public.admin_log enable row level security;
+revoke all on public.admin_log from anon, authenticated;
+-- Append-only: rows can't be changed or removed (team and account deletes don't touch it).
+create or replace function public.admin_log_locked() returns trigger language plpgsql as $$
+begin
+  raise exception 'The admin log can''t be changed';
+end $$;
+drop trigger if exists admin_log_locked on public.admin_log;
+create trigger admin_log_locked before update or delete on public.admin_log for each row execute function public.admin_log_locked();
+
+-- Open support views: one hour each.
+create table if not exists public.admin_support (
+  id bigint generated always as identity primary key,
+  admin uuid not null references auth.users on delete cascade,
+  team_id uuid not null references public.teams on delete cascade,
+  reason text not null,
+  opened_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '1 hour'
+);
+alter table public.admin_support enable row level security;
+revoke all on public.admin_support from anon, authenticated;
+
+-- A team or account the admin is deleting right now: lets the app remove its videos first (10 minutes).
+create table if not exists public.admin_cleanup (
+  id bigint generated always as identity primary key,
+  admin uuid not null references auth.users on delete cascade,
+  team_id uuid not null references public.teams on delete cascade,
+  athlete_id text, -- null = the whole team
+  expires_at timestamptz not null default now() + interval '10 minutes'
+);
+alter table public.admin_cleanup enable row level security;
+revoke all on public.admin_cleanup from anon, authenticated;
+
+alter table public.feedback add column if not exists resolved_at timestamptz;
+alter table public.error_reports add column if not exists resolved_at timestamptz;
+
+create or replace function public.is_admin() returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and exists (select 1 from app_admins where user_id = auth.uid())
+$$;
+grant execute on function public.is_admin() to authenticated;
+
+create or replace function public.admin_guard() returns void language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+end $$;
+
+create or replace function public.admin_note(p_action text, p_target text default '', p_reason text default '', p_detail jsonb default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into admin_log (admin, admin_email, action, target, reason, detail)
+  values (auth.uid(), coalesce((select email::text from auth.users where id = auth.uid()), ''), p_action, left(coalesce(p_target, ''), 200), left(coalesce(p_reason, ''), 300), p_detail);
+end $$;
+revoke all on function public.admin_guard(), public.admin_note(text, text, text, jsonb) from public, anon, authenticated;
+
+-- Athlete age in whole years from the coach's roster card (null when no birthday).
+create or replace function public.athlete_age(t uuid, a text) returns int language plpgsql stable security definer set search_path = public as $$
+declare bd date;
+begin
+  begin
+    select (data->>'birthdate')::date into bd from records where team_id = t and coll = 'athletes' and id = a and not deleted;
+  exception when others then return null; end;
+  return case when bd is null then null else extract(year from age(current_date, bd))::int end;
+end $$;
+revoke all on function public.athlete_age(uuid, text) from public, anon, authenticated;
+
+-- 1. Overview
+create or replace function public.admin_overview() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select jsonb_build_object(
+    'accounts', (select count(*) from auth.users),
+    'new_accounts_7d', (select count(*) from auth.users where created_at > now() - interval '7 days'),
+    'teams', (select count(*) from teams where not solo),
+    'solo', (select count(*) from teams where solo),
+    'athletes', (select count(*) from records r join teams t on t.id = r.team_id where r.coll = 'athletes' and not r.deleted and not t.solo),
+    'coaches', (select count(distinct user_id) from team_members m join teams t on t.id = m.team_id where m.role = 'coach' and not t.solo),
+    'active_7d', (select count(distinct updated_by) from records where updated_at > now() - interval '7 days'),
+    'active_30d', (select count(distinct updated_by) from records where updated_at > now() - interval '30 days'),
+    'signins_7d', (select count(*) from auth.users where last_sign_in_at > now() - interval '7 days'),
+    'waitlist', (select count(*) from waitlist),
+    'feedback_open', (select count(*) from feedback where resolved_at is null),
+    'errors_open_7d', (select count(*) from error_reports where resolved_at is null and created_at > now() - interval '7 days'),
+    'consent_waiting', (select count(*) from guardian_links where consent_at is null),
+    'signups_by_week', coalesce((select jsonb_agg(jsonb_build_object('week', to_char(w, 'YYYY-MM-DD'), 'n', (select count(*) from auth.users u where u.created_at >= w and u.created_at < w + interval '7 days')) order by w)
+      from generate_series(date_trunc('week', now()) - interval '11 weeks', date_trunc('week', now()), interval '1 week') w), '[]'::jsonb),
+    'pilot_only', (select pilot_only from app_config limit 1),
+    'invite_only', (select invite_only from app_config limit 1),
+    'invites', (select count(*) from invites),
+    'not_let_in', (select count(*) from auth.users u where not public.has_access(u.id)),
+    'billing_enabled', (select billing_enabled from app_config limit 1)
+  ) into out;
+  perform admin_note('view', 'overview');
+  return out;
+end $$;
+
+-- 2. Teams
+create or replace function public.admin_teams() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'name', t.name, 'solo', t.solo, 'created_at', t.created_at, 'join_code', t.join_code, 'staff_code', t.staff_code,
+    'org', (select o.name from orgs o where o.id = t.org_id),
+    'plan', public.team_plan(t.id),
+    'coaches', coalesce((select jsonb_agg(u.email::text order by u.email) from team_members m join auth.users u on u.id = m.user_id where m.team_id = t.id and m.role = 'coach'), '[]'::jsonb),
+    'athletes', (select count(*) from records r where r.team_id = t.id and r.coll = 'athletes' and not r.deleted),
+    'logins', (select count(*) from team_members m where m.team_id = t.id),
+    'last_active', (select max(r.updated_at) from records r where r.team_id = t.id)
+  ) order by t.solo, t.created_at desc), '[]'::jsonb) into out from teams t;
+  perform admin_note('view', 'teams');
+  return out;
+end $$;
+
+create or replace function public.admin_new_codes(t uuid) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  update teams set join_code = upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 6)), staff_code = upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 8)) where id = t;
+  if not found then raise exception 'Team not found'; end if;
+  perform admin_note('new team codes', (select name from teams where id = t), '', jsonb_build_object('team_id', t));
+end $$;
+
+-- 3. Accounts
+create or replace function public.admin_accounts() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', u.id, 'email', u.email::text, 'created_at', u.created_at, 'last_sign_in_at', u.last_sign_in_at,
+    'provider', coalesce(u.raw_app_meta_data->>'provider', ''),
+    'admin', exists (select 1 from app_admins a where a.user_id = u.id),
+    'pilot', exists (select 1 from beta_members b where b.user_id = u.id),
+    'parent_of', (select count(*) from guardian_links g where g.guardian = u.id),
+    'teams', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'role', case when t.solo then 'solo' else m.role end) order by t.name)
+      from team_members m join teams t on t.id = m.team_id where m.user_id = u.id), '[]'::jsonb)
+  ) order by u.created_at desc), '[]'::jsonb) into out from auth.users u;
+  perform admin_note('view', 'accounts');
+  return out;
+end $$;
+
+-- 4. Parent consent: every under-18 athlete (by roster birthday) and every parent link.
+create or replace function public.admin_consents() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  with kids as (
+    select r.team_id, r.id as athlete_id, public.athlete_age(r.team_id, r.id) as age,
+           coalesce(nullif(ro.data->>'name', ''), r.data->>'name', '') as name
+    from records r left join records ro on ro.team_id = r.team_id and ro.coll = 'roster' and ro.id = r.id
+    where r.coll = 'athletes' and not r.deleted
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'team', t.name, 'athlete', k.name, 'age', k.age,
+    'status', case when g.consent_at is not null then 'approved' when g.team_id is not null then 'waiting' else 'not started' end,
+    'method', g.method, 'consent_at', g.consent_at, 'guardian_name', g.guardian_name,
+    'recorded_by', (select email::text from auth.users where id = coalesce(g.attested_by, g.guardian)),
+    'note', g.attested_note
+  ) order by (g.consent_at is not null), t.name, k.name), '[]'::jsonb) into out
+  from kids k join teams t on t.id = k.team_id left join guardian_links g on g.team_id = k.team_id and g.athlete_id = k.athlete_id
+  where (k.age is not null and k.age < 18) or g.team_id is not null;
+  perform admin_note('view', 'parent consent');
+  return out;
+end $$;
+
+-- 5. Coach beta waitlist
+create or replace function public.admin_waitlist() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select coalesce(jsonb_agg(to_jsonb(w) order by w.created_at desc), '[]'::jsonb) into out from waitlist w;
+  perform admin_note('view', 'waitlist');
+  return out;
+end $$;
+
+-- 6. Feedback and error reports
+create or replace function public.admin_inbox() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select jsonb_build_object(
+    'feedback', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'created_at', f.created_at, 'kind', f.kind, 'message', f.message, 'route', f.route, 'version', f.version, 'role', f.role, 'resolved_at', f.resolved_at,
+        'email', (select email::text from auth.users where id = f.user_id)) order by (f.resolved_at is not null), f.created_at desc)
+      from (select * from feedback order by created_at desc limit 300) f), '[]'::jsonb),
+    'errors', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'created_at', e.created_at, 'message', e.message, 'stack', e.stack, 'route', e.route, 'version', e.version, 'user_agent', e.user_agent, 'resolved_at', e.resolved_at,
+        'email', (select email::text from auth.users where id = e.user_id)) order by (e.resolved_at is not null), e.created_at desc)
+      from (select * from error_reports order by created_at desc limit 300) e), '[]'::jsonb)
+  ) into out;
+  perform admin_note('view', 'feedback and errors');
+  return out;
+end $$;
+
+create or replace function public.admin_resolve(kind text, item bigint, done boolean) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  if kind = 'feedback' then update feedback set resolved_at = case when done then now() end where id = item;
+  elsif kind = 'error' then update error_reports set resolved_at = case when done then now() end where id = item;
+  else raise exception 'Unknown kind'; end if;
+  perform admin_note(case when done then 'mark done' else 'reopen' end, kind || ' #' || item);
+end $$;
+
+-- 7. Pilot codes and switches
+create or replace function public.admin_pilot() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select jsonb_build_object(
+    'pilot_only', (select pilot_only from app_config limit 1),
+    'billing_enabled', (select billing_enabled from app_config limit 1),
+    'codes', coalesce((select jsonb_agg(to_jsonb(b) order by b.created_at desc) from beta_invites b), '[]'::jsonb),
+    'members', (select count(*) from beta_members)
+  ) into out;
+  return out;
+end $$;
+
+create or replace function public.admin_add_code(c text, note text default '', max_uses int default 20) returns text language plpgsql security definer set search_path = public as $$
+declare k text := upper(regexp_replace(coalesce(c, ''), '[^A-Za-z0-9]', '', 'g'));
+begin
+  perform admin_guard();
+  if k = '' then k := upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 8)); end if;
+  if length(k) < 4 or length(k) > 24 then raise exception 'Codes are 4 to 24 letters or numbers'; end if;
+  if max_uses is null or max_uses < 1 or max_uses > 10000 then raise exception 'Uses must be between 1 and 10000'; end if;
+  insert into beta_invites (code, note, max_uses) values (k, left(coalesce(note, ''), 120), max_uses);
+  perform admin_note('add pilot code', k, '', jsonb_build_object('max_uses', max_uses));
+  return k;
+exception when unique_violation then
+  raise exception 'That code already exists';
+end $$;
+
+-- Stop a code from working (keeps the record of who used it).
+create or replace function public.admin_stop_code(c text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  update beta_invites set max_uses = uses where code = upper(trim(c));
+  perform admin_note('stop pilot code', upper(trim(c)));
+end $$;
+
+create or replace function public.admin_set_pilot_only(on_off boolean) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  update app_config set pilot_only = coalesce(on_off, false);
+  perform admin_note(case when on_off then 'invite-only on' else 'invite-only off' end, 'app settings');
+end $$;
+
+-- 8. Admin log (read-only)
+create or replace function public.admin_log_list(n int default 300) returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select coalesce(jsonb_agg(to_jsonb(l) order by l.id desc), '[]'::jsonb) into out
+  from (select * from admin_log order by id desc limit least(greatest(coalesce(n, 300), 1), 2000)) l;
+  return out;
+end $$;
+
+-- ---------- support view ----------
+create or replace function public.admin_support_active(t uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_admin() and exists (select 1 from admin_support s where s.team_id = t and s.admin = auth.uid() and s.expires_at > now())
+$$;
+
+create or replace function public.admin_support_open(t uuid, why text) returns timestamptz language plpgsql security definer set search_path = public as $$
+declare until timestamptz;
+begin
+  perform admin_guard();
+  if char_length(trim(coalesce(why, ''))) < 5 then raise exception 'Write a short reason (why you need to look)'; end if;
+  if not exists (select 1 from teams where id = t) then raise exception 'Team not found'; end if;
+  insert into admin_support (admin, team_id, reason) values (auth.uid(), t, left(trim(why), 300)) returning expires_at into until;
+  perform admin_note('open support view', (select name from teams where id = t), trim(why), jsonb_build_object('team_id', t, 'until', until));
+  return until;
+end $$;
+
+create or replace function public.admin_support_close(t uuid) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  update admin_support set expires_at = now() where team_id = t and admin = auth.uid() and expires_at > now();
+  perform admin_note('close support view', (select name from teams where id = t), '', jsonb_build_object('team_id', t));
+end $$;
+
+-- Read-only copy of what a coach of that team could read (same parent rule), never private notes.
+create or replace function public.admin_support_records(t uuid) returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  if not public.admin_support_active(t) then raise exception 'Open a support view first (it lasts one hour)'; end if;
+  select jsonb_build_object(
+    'team', (select name from teams where id = t),
+    'expires_at', (select max(expires_at) from admin_support where team_id = t and admin = auth.uid()),
+    'hidden', (select count(*) from guardian_links g where g.team_id = t and g.consent_at is null),
+    'records', coalesce((select jsonb_agg(jsonb_build_object('coll', r.coll, 'id', r.id, 'athlete_id', r.athlete_id, 'data', r.data, 'updated_at', r.updated_at) order by r.coll, r.id)
+      from records r where r.team_id = t and not r.deleted and not r.is_private
+        and (r.athlete_id is null or r.coll not in ('athletes', 'videos', 'analyses', 'injuries') or not public.awaiting_parent(t, r.athlete_id))), '[]'::jsonb)
+  ) into out;
+  perform admin_note('view team data', (select name from teams where id = t), '', jsonb_build_object('team_id', t));
+  return out;
+end $$;
+
+-- Logged before the app plays a video in the support view.
+create or replace function public.admin_support_video(t uuid, path text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  if not public.admin_support_active(t) then raise exception 'Open a support view first (it lasts one hour)'; end if;
+  perform admin_note('watch video', (select name from teams where id = t), '', jsonb_build_object('team_id', t, 'path', left(path, 200)));
+end $$;
+
+-- Storage: an admin with an open support view can read that team's videos (same parent rule), and can
+-- remove videos of a team or athlete they are deleting. Nothing else.
+create or replace function public.admin_media(path text, op text) returns boolean language plpgsql stable security definer set search_path = public as $$
+declare parts text[] := string_to_array(path, '/'); t uuid; a text;
+begin
+  if not public.is_admin() or array_length(parts, 1) < 3 then return false; end if;
+  begin t := parts[1]::uuid; exception when others then return false; end;
+  a := parts[2];
+  if exists (select 1 from admin_cleanup c where c.team_id = t and c.admin = auth.uid() and c.expires_at > now() and (c.athlete_id is null or c.athlete_id = a)) then return true; end if;
+  return op = 'read' and public.admin_support_active(t) and not public.awaiting_parent(t, a);
+end $$;
+grant execute on function public.admin_media(text, text) to authenticated;
+drop policy if exists media_admin_read on storage.objects;
+create policy media_admin_read on storage.objects for select to authenticated using (bucket_id = 'media' and public.admin_media(name, 'read'));
+drop policy if exists media_admin_delete on storage.objects;
+create policy media_admin_delete on storage.objects for delete to authenticated using (bucket_id = 'media' and public.admin_media(name, 'delete'));
+
+-- ---------- deleting a team or an account ----------
+-- Two steps, like a coach's own delete: start (checks the confirmation and returns the video files to
+-- remove), the app removes those files, then finish.
+create or replace function public.admin_delete_team_start(t uuid, confirm_name text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare files jsonb;
+begin
+  perform admin_guard();
+  if not exists (select 1 from teams where id = t and lower(trim(name)) = lower(trim(coalesce(confirm_name, '')))) then raise exception 'Type the team name exactly to confirm'; end if;
+  insert into admin_cleanup (admin, team_id) values (auth.uid(), t);
+  select coalesce(jsonb_agg(o.name), '[]'::jsonb) into files from storage.objects o where o.bucket_id = 'media' and o.name like t::text || '/%';
+  return files;
+end $$;
+
+create or replace function public.admin_delete_team_finish(t uuid) returns void language plpgsql security definer set search_path = public as $$
+declare n text := (select name from teams where id = t);
+begin
+  perform admin_guard();
+  if not exists (select 1 from admin_cleanup where team_id = t and admin = auth.uid() and athlete_id is null and expires_at > now()) then raise exception 'Start the delete again'; end if;
+  perform admin_note('delete team', n, '', jsonb_build_object('team_id', t));
+  delete from teams where id = t;
+end $$;
+
+create or replace function public.admin_delete_account_start(uid uuid, confirm_email text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare m record; files jsonb := '[]'::jsonb; em text := (select email::text from auth.users where id = uid);
+begin
+  perform admin_guard();
+  if uid = auth.uid() then raise exception 'Delete your own account from Settings instead'; end if;
+  if em is null or lower(trim(em)) <> lower(trim(coalesce(confirm_email, ''))) then raise exception 'Type the account''s email exactly to confirm'; end if;
+  for m in select tm.team_id, tm.role, tm.athlete_id, t.solo from team_members tm join teams t on t.id = tm.team_id where tm.user_id = uid loop
+    if m.solo or (m.role = 'coach' and not exists (select 1 from team_members x where x.team_id = m.team_id and x.role = 'coach' and x.user_id <> uid)) then
+      insert into admin_cleanup (admin, team_id) values (auth.uid(), m.team_id);
+      files := files || coalesce((select jsonb_agg(o.name) from storage.objects o where o.bucket_id = 'media' and o.name like m.team_id::text || '/%'), '[]'::jsonb);
+    elsif m.role = 'athlete' and m.athlete_id is not null then
+      insert into admin_cleanup (admin, team_id, athlete_id) values (auth.uid(), m.team_id, m.athlete_id);
+      files := files || coalesce((select jsonb_agg(o.name) from storage.objects o where o.bucket_id = 'media' and o.name like m.team_id::text || '/' || m.athlete_id || '/%'), '[]'::jsonb);
+    end if;
+  end loop;
+  return files;
+end $$;
+
+create or replace function public.admin_delete_account_finish(uid uuid, confirm_email text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare em text := (select email::text from auth.users where id = uid); res jsonb;
+begin
+  perform admin_guard();
+  if uid = auth.uid() then raise exception 'Delete your own account from Settings instead'; end if;
+  if em is null or lower(trim(em)) <> lower(trim(coalesce(confirm_email, ''))) then raise exception 'Type the account''s email exactly to confirm'; end if;
+  perform admin_note('delete account', em, '', jsonb_build_object('user_id', uid));
+  res := public.delete_account_core(uid);
+  return res;
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['admin_overview()', 'admin_teams()', 'admin_new_codes(uuid)', 'admin_accounts()', 'admin_consents()', 'admin_waitlist()', 'admin_inbox()',
+    'admin_resolve(text, bigint, boolean)', 'admin_pilot()', 'admin_add_code(text, text, int)', 'admin_stop_code(text)', 'admin_set_pilot_only(boolean)', 'admin_log_list(int)',
+    'admin_support_active(uuid)', 'admin_support_open(uuid, text)', 'admin_support_close(uuid)', 'admin_support_records(uuid)', 'admin_support_video(uuid, text)',
+    'admin_delete_team_start(uuid, text)', 'admin_delete_team_finish(uuid)', 'admin_delete_account_start(uuid, text)', 'admin_delete_account_finish(uuid, text)'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Motiq 1.6: invite-only. While app_config.invite_only is on (it starts on), an account can use Motiq if:
+--   * its email is on the invite list (admin page › Invites), or
+--   * it joined a team with that team's code (the coach was let in, so their codes are invites), or
+--   * it's a parent linked with a parent code, or it entered an invite (pilot) code, or
+--   * it already existed when invite-only was first set up, or it's the admin.
+-- Anyone else can still sign in, but can only enter a code or ask for an invite: create_team and
+-- create_org refuse them, and with no team they can't read or write any data.
+-- ---------------------------------------------------------------------------------------------
+alter table public.app_config add column if not exists invite_only boolean not null default true;
+alter table public.app_config add column if not exists invites_seeded boolean not null default false;
+
+create table if not exists public.invites (
+  email text primary key check (char_length(email) between 5 and 200 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  note text not null default '' check (char_length(note) <= 120),
+  invited_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now()
+);
+alter table public.invites enable row level security;
+revoke all on public.invites from anon, authenticated;
+
+create table if not exists public.allowed_accounts (
+  user_id uuid primary key references auth.users on delete cascade,
+  why text not null default 'existing',
+  added_at timestamptz not null default now()
+);
+alter table public.allowed_accounts enable row level security;
+revoke all on public.allowed_accounts from anon, authenticated;
+
+-- Everyone who already has an account keeps access (done once, the first time this runs).
+do $$ begin
+  if not coalesce((select invites_seeded from public.app_config limit 1), false) then
+    insert into public.allowed_accounts (user_id, why) select id, 'existing' from auth.users on conflict (user_id) do nothing;
+    update public.app_config set invites_seeded = true;
+  end if;
+end $$;
+
+create or replace function public.has_access(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select uid is not null and (
+    not coalesce((select invite_only from app_config limit 1), true)
+    or exists (select 1 from app_admins a where a.user_id = uid)
+    or exists (select 1 from allowed_accounts x where x.user_id = uid)
+    or exists (select 1 from invites i join auth.users u on lower(u.email) = i.email where u.id = uid)
+    or exists (select 1 from beta_members b where b.user_id = uid)
+    or exists (select 1 from team_members m where m.user_id = uid)
+    or exists (select 1 from guardian_links g where g.guardian = uid)
+  )
+$$;
+revoke all on function public.has_access(uuid) from public, anon, authenticated;
+
+-- What the app asks after sign-in.
+create or replace function public.my_access() returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('invite_only', coalesce((select invite_only from app_config limit 1), true), 'allowed', public.has_access(auth.uid()))
+$$;
+revoke all on function public.my_access() from public, anon;
+grant execute on function public.my_access() to authenticated;
+
+-- Admin › Invites
+create or replace function public.admin_invites() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select jsonb_build_object(
+    'invite_only', coalesce((select invite_only from app_config limit 1), true),
+    'invites', coalesce((select jsonb_agg(jsonb_build_object('email', i.email, 'note', i.note, 'created_at', i.created_at,
+        'signed_up', u.created_at, 'last_sign_in_at', u.last_sign_in_at,
+        'teams', (select count(*) from team_members m where m.user_id = u.id)) order by i.created_at desc)
+      from invites i left join auth.users u on lower(u.email) = i.email), '[]'::jsonb),
+    -- Signed in but not let in yet: people you may want to invite.
+    'waiting', coalesce((select jsonb_agg(jsonb_build_object('email', u.email::text, 'created_at', u.created_at) order by u.created_at desc)
+      from auth.users u where not public.has_access(u.id)), '[]'::jsonb)
+  ) into out;
+  perform admin_note('view', 'invites');
+  return out;
+end $$;
+
+create or replace function public.admin_invite_add(emails text[], note text default '') returns int language plpgsql security definer set search_path = public as $$
+declare e text; n int := 0; bad text[] := '{}';
+begin
+  perform admin_guard();
+  foreach e in array coalesce(emails, '{}') loop
+    e := lower(trim(e));
+    continue when e = '';
+    if e !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' or char_length(e) > 200 then bad := bad || e; continue; end if;
+    insert into invites (email, note, invited_by) values (e, left(coalesce(note, ''), 120), auth.uid()) on conflict (email) do nothing;
+    if found then n := n + 1; end if;
+  end loop;
+  if array_length(bad, 1) > 0 then raise exception 'These don''t look like emails: %', array_to_string(bad, ', '); end if;
+  perform admin_note('invite', n || ' email' || case when n = 1 then '' else 's' end, '', jsonb_build_object('emails', to_jsonb(emails), 'note', note));
+  return n;
+end $$;
+
+create or replace function public.admin_invite_remove(p_email text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  delete from invites where email = lower(trim(p_email));
+  perform admin_note('remove invite', lower(trim(p_email)));
+end $$;
+
+create or replace function public.admin_set_invite_only(on_off boolean) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  update app_config set invite_only = coalesce(on_off, true);
+  perform admin_note(case when on_off then 'invite-only on' else 'invite-only off' end, 'app settings');
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['admin_invites()', 'admin_invite_add(text[], text)', 'admin_invite_remove(text)', 'admin_set_invite_only(boolean)'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;

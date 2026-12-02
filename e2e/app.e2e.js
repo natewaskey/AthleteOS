@@ -23,6 +23,12 @@ test.after(async () => {
 // A fresh page with no saved data; collects any crash so each test can assert none happened.
 async function fresh({ offlineCloud = true, viewport = { width: 1280, height: 860 }, acceptTerms = true } = {}) {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  // Invite-only starts locked until the server says otherwise; these tests use the app without an account.
+  await context.addInitScript(() => {
+    try {
+      if (localStorage.getItem('motiq:invite-only') == null) localStorage.setItem('motiq:invite-only', '0');
+    } catch {}
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -359,3 +365,97 @@ test('accuracy update: more data points, camera accuracy page, coach filming set
   await context.close();
 });
 
+
+// ---------- Motiq 1.6: invite-only and the admin page (the Supabase API is faked here) ----------
+async function fakeCloud(page, rpc) {
+  const calls = [];
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.route(/supabase\.co/, (r) => {
+    const u = new URL(r.request().url());
+    const m = u.pathname.match(/\/rpc\/(\w+)/);
+    calls.push(m ? m[1] : u.pathname);
+    const json = (b) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+    if (u.pathname.endsWith('/app_config')) return json([{ invite_only: true }]);
+    if (m && m[1] in rpc) return json(rpc[m[1]]);
+    if (m && m[1].startsWith('admin_')) return json(null);
+    return json([]);
+  });
+  return calls;
+}
+const signedIn = (team) => JSON.stringify({ auth: { access_token: 't', refresh_token: 'r', expires_at: Date.now() + 36e5, email: 'me@example.com', userId: 'u1', name: 'Pat' }, ...(team ? { team } : {}) });
+
+test('invite-only: no "continue without an account", the demo still works', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fakeCloud(page, {});
+  await page.goto(base + '?start');
+  await page.waitForSelector('text=Motiq is invite-only right now');
+  assert.equal(await page.locator('[data-cloud=skip-login]').count(), 0);
+  await page.click('[data-action=load-sample]');
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem('athleteos:v1') || '{}').athletes || []).length > 1);
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
+
+test('invite-only: an account without an invite can only enter a code or ask for one', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+  await context.addInitScript((v) => localStorage.getItem('athleteos:cloud') || localStorage.setItem('athleteos:cloud', v), signedIn());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fakeCloud(page, { my_access: { invite_only: true, allowed: false }, memberships: [] });
+  await page.goto(base + '?start');
+  await page.waitForSelector('text=Have an invite code?');
+  assert.equal(await page.locator('[data-cloud=start-coach]').count(), 0);
+  assert.equal(await page.locator('[data-cloud=start-solo]').count(), 0);
+  assert.ok(await page.locator('[data-cloud-form=join]').count(), 'can still join a team with its code');
+  assert.ok(await page.locator('[data-cloud-form=parent-code]').count(), 'parents can still approve');
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
+
+test('admin page: only for the admin, and the support view asks why', async () => {
+  for (const admin of [false, true]) {
+    const { context, page, errors } = await fresh();
+    await soloAthlete(page).catch(() => {});
+    await page.evaluate((v) => localStorage.setItem('athleteos:cloud', v), signedIn({ id: 't1', name: 'Hawks', role: 'athlete', solo: true }));
+    await page.unrouteAll();
+    const calls = await fakeCloud(page, {
+      is_admin: admin,
+      my_access: { invite_only: true, allowed: true },
+      admin_overview: { accounts: 3, signups_by_week: [{ week: '2026-11-30', n: 2 }], invite_only: true, invites: 1 },
+      admin_teams: [{ id: 't9', name: 'Valley', solo: false, coaches: ['c@x.co'], athletes: 2, logins: 2, join_code: 'AAA', staff_code: 'BBB' }],
+      admin_invites: { invite_only: true, invites: [{ email: 'coach@x.co', note: '', created_at: new Date().toISOString() }], waiting: [{ email: 'new@x.co', created_at: new Date().toISOString() }] },
+      admin_support_records: { team: 'Valley', expires_at: new Date(Date.now() + 36e5).toISOString(), hidden: 1, records: [{ coll: 'athletes', id: 'a1', data: { name: 'Sam', checkins: [] } }] },
+    });
+    await page.reload();
+    await page.waitForTimeout(600);
+    await visit(page, 'settings');
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.admin-card').count(), admin ? 1 : 0, `admin card ${admin}`);
+    const t = await visit(page, 'admin');
+    if (!admin) {
+      await page.waitForSelector('text=only for the Motiq admin');
+      assert.ok(!calls.some((c) => c.startsWith('admin_')), 'no admin calls for others');
+    } else {
+      await page.waitForSelector('.admin-tiles');
+      await page.click('[data-admin=tab][data-k=invites]');
+      await page.waitForSelector('text=coach@x.co');
+      assert.match(await text(page), /Signed in without an invite/);
+      await page.click('[data-admin=tab][data-k=teams]');
+      await page.click('[data-admin=support][data-id=t9]');
+      await page.fill('#app-dialog textarea', 'Coach reported a sync bug');
+      await page.click('[data-dlg-ok]');
+      await page.waitForSelector('.admin-banner');
+      assert.match(await text(page), /Read-only/);
+      assert.ok(calls.includes('admin_support_open') && calls.includes('admin_support_records'));
+      await page.click('[data-admin=support-close]');
+      await page.waitForSelector('.admin-tabs');
+      void t;
+    }
+    assert.deepStrictEqual(errors, []);
+    await context.close();
+  }
+});

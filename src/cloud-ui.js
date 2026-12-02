@@ -128,11 +128,56 @@
     }
   };
 
+  // Invite-only (Motiq 1.6): starts locked until the server says otherwise. While locked, the app can't be
+  // used without an account (the demo team still works), and a signed-in account that hasn't been let in
+  // only sees ways to enter a code or ask for an invite. The server enforces it (has_access in schema.sql).
+  const LOCK_KEY = 'motiq:invite-only';
+  const locked = () => {
+    try {
+      return localStorage.getItem(LOCK_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  };
+  let access = null; // { invite_only, allowed } for the signed-in account
+  let accessFor = '';
+  function loadAccess() {
+    const st = Cloud().status();
+    const who = st.userId || st.email;
+    if (accessFor === who) return access;
+    accessFor = who;
+    access = null;
+    Cloud()
+      .access()
+      .then((a) => {
+        access = a || { invite_only: false, allowed: true };
+        try {
+          localStorage.setItem(LOCK_KEY, access.invite_only ? '1' : '0');
+        } catch {}
+      })
+      .catch(() => (access = { invite_only: false, allowed: true })) // older database without invite-only
+      .then(refresh);
+    return null;
+  }
+  function checkLock() {
+    if (!Cloud() || !Cloud().enabled() || !Cloud().publicConfig) return;
+    Cloud()
+      .publicConfig()
+      .then((c) => {
+        const before = locked();
+        try {
+          localStorage.setItem(LOCK_KEY, c && c.invite_only === false ? '0' : '1');
+        } catch {}
+        if (before !== locked() && ctx.state().mode == null) ctx.render();
+      })
+      .catch(() => {});
+  }
+
   // What the first-run screen should be: 'login', 'start' (signed in, no team yet), or null (role cards).
   function firstRun() {
     if (!Cloud() || !Cloud().enabled()) return null;
     const st = Cloud().status();
-    if (!st.signedIn) return skipped() ? null : 'login';
+    if (!st.signedIn) return skipped() && !locked() ? null : 'login';
     return st.team ? null : 'start';
   }
 
@@ -195,12 +240,12 @@
       </section>
       <section class="auth-panel card">
         <h2 class="auth-panel-title">${authView === 'up' ? 'Create your account' : 'Welcome back'}</h2>
-        <p class="muted small" style="margin:0 0 1rem">${authView === 'up' ? 'Free for athletes and coaches. Takes a minute.' : 'Sign in to pick up where you left off.'}</p>
+        ${locked() ? `<p class="banner small invite-note" style="margin:0 0 1rem">Motiq is invite-only right now. ${authView === 'up' ? 'Use the email you were invited with, or create an account and then enter your team’s code.' : 'Sign in with the account you were invited with.'} No invite? <a href="welcome.html#beta">Request one</a>.</p>` : `<p class="muted small" style="margin:0 0 1rem">${authView === 'up' ? 'Free for athletes and coaches. Takes a minute.' : 'Sign in to pick up where you left off.'}</p>`}
         ${authForms()}
         <div class="auth-or"><span>or</span></div>
         <div class="auth-alt">
           <button class="btn btn-ghost btn-block" data-action="load-sample">Explore with a demo team</button>
-          <button class="btn-link small" data-cloud="skip-login">Continue without an account</button>
+          ${locked() ? '' : '<button class="btn-link small" data-cloud="skip-login">Continue without an account</button>'}
         </div>
         <p class="legal-links small"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a> · Accounts are for ages 13+</p>
       </section>
@@ -223,9 +268,13 @@
       return `<div class="welcome"><p class="muted">Checking your account…</p></div>`;
     }
     if (review) return reviewScreen();
+    const acc = loadAccess();
+    if (!acc) return `<div class="welcome"><p class="muted">Checking your account…</p></div>`;
+    const shut = acc.invite_only && !acc.allowed;
     const first = (st.name || '').split(' ')[0];
     return `<div class="welcome">
       <h1 class="page-title">${first ? `Welcome, ${esc(first)}` : 'You’re signed in'}</h1>
+      ${shut ? '<p class="banner small invite-note">Motiq is invite-only right now. You can join your team with its code, approve sharing as a parent, or enter an invite code.</p>' : ''}
       <p class="muted">${children && children.length ? 'Manage sharing for your athletes below.' : 'How will you use Motiq?'} · ${esc(st.email)} · <button class="btn-link" data-cloud="sign-out-now">Sign out</button></p>
       ${parentSection()}
       ${teams.length > 1 ? `<div class="row" style="justify-content:center;margin:1rem 0">${teams.map((m, k) => `<button class="btn btn-primary" data-cloud="resume" data-k="${k}">Open ${esc((m.teams && m.teams.name) || (m.teams && m.teams.solo ? 'my training' : 'team'))} (${m.role})</button>`).join('')}</div>` : ''}
@@ -241,12 +290,20 @@
             </div>
           </form>
         </div>
-        <button class="mode-card" data-cloud="start-coach" ${busy ? 'disabled' : ''}>
+        ${shut ? `<div class="mode-card">
+          <span class="mode-icon">🔒</span><strong>Have an invite code?</strong>
+          <span>Motiq is invite-only right now. Enter the invite code you were given, or <a href="welcome.html#beta">request an invite</a>.</span>
+          <form data-cloud-form="invite-code" class="row" style="flex-wrap:nowrap;margin-top:.4rem">
+            <input name="code" placeholder="Invite code" autocapitalize="characters" maxlength="24" required style="flex:1;min-width:0;font:inherit" aria-label="Invite code"/>
+            <button class="btn" type="submit" ${busy ? 'disabled' : ''}>Enter</button>
+          </form>
+        </div>` : `        <button class="mode-card" data-cloud="start-coach" ${busy ? 'disabled' : ''}>
           <span class="mode-icon">📋</span><strong>I’m a coach</strong>
           <span>Set up a new team. You’ll get codes to share with your athletes and staff.</span></button>
         <button class="mode-card" data-cloud="start-solo" ${busy ? 'disabled' : ''}>
           <span class="mode-icon">🏃</span><strong>I train on my own</strong>
           <span>No coach needed. Your training is backed up and on every device you sign in to.</span></button>
+`}
         <div class="mode-card">
           <span class="mode-icon">👪</span><strong>I’m a parent</strong>
           <span>Approve sharing for your athlete. Enter the parent code from their app.</span>
@@ -551,6 +608,7 @@
         } catch {}
         return ctx.render();
       case 'sign-out-now':
+        accessFor = '';
         teams = null;
         children = null;
         review = null;
@@ -655,6 +713,13 @@
         ctx.save();
         return ctx.go(ctx.firstTab());
       }
+      case 'invite-code':
+        return run(async () => {
+          const ok = await Cloud().redeemPilot(d.code.trim());
+          if (!ok) throw new Error('That invite code didn’t work. If it’s your team’s code, use Join my team.');
+          accessFor = '';
+          return 'You’re in. Welcome to Motiq.';
+        }, (msg) => msg);
       case 'parent-code':
         return run(async () => {
           const r = await Cloud().guardianLookup(d.code);
@@ -773,7 +838,8 @@
     document.addEventListener('input', onInput);
     // Coming back from the Google page with Back (or the browser restoring it) shows sign in again, ready to use.
     addEventListener('pageshow', (e) => e.persisted && ctx.render());
+    checkLock();
   }
 
-  root.CloudUI = { init, checkRecovery, card, refresh, applySession, firstRun, loginScreen, startScreen, gate, teamInfo, guardianCard, onCoachSetup };
+  root.CloudUI = { init, locked, checkRecovery, card, refresh, applySession, firstRun, loginScreen, startScreen, gate, teamInfo, guardianCard, onCoachSetup };
 })(window);
