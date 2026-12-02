@@ -2328,7 +2328,9 @@
         if (m === 'coach') state.session.role = 'coach';
         else state.session.role = 'athlete';
         save();
-        if (was == null) toast(m === 'solo' ? 'All set. Everything works without a coach.' : m === 'coach' ? 'Let’s set up your team' : 'You’re set up as a team athlete');
+        if (window.Legal && Legal.needsGate(state)) {
+          /* the age step comes next; "all set" would cover its Continue button */
+        } else if (was == null) toast(m === 'solo' ? 'All set. Everything works without a coach.' : m === 'coach' ? 'Let’s set up your team' : 'You’re set up as a team athlete');
         else toast(m === 'solo' ? 'Switched to training on your own' : m === 'coach' ? 'Switched to coach view' : 'Switched to team athlete');
         return go(firstTab());
       }
