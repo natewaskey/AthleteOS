@@ -191,10 +191,16 @@
       document.body.append(el);
     }
     el.innerHTML = html;
+    bannerRoom();
   }
   function hideBanner(id) {
     const el = document.getElementById(id);
     if (el) el.remove();
+    bannerRoom();
+  }
+  // A banner floats over the bottom of the page; give the page room so its last buttons can scroll clear.
+  function bannerRoom() {
+    document.body.classList.toggle('has-banner', !!document.querySelector('.app-banner'));
   }
 
   // ---------- 2. new version ready ----------
@@ -309,6 +315,10 @@
     const text = ics({ items, checkin: r.checkin, start: t, stamp });
     try {
       const blob = new Blob([text], { type: 'text/calendar' });
+      if (root.Nav) {
+        root.Nav.saveFile(blob, 'motiq-reminders.ics', 'text/calendar').then((res) => res !== 'cancelled' && ctx.toast(`${items.length} session${items.length === 1 ? '' : 's'}${r.checkin ? ' + daily check-in' : ''}: open the file to add them to your calendar`));
+        return;
+      }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
       link.download = 'motiq-reminders.ics';

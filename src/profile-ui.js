@@ -196,8 +196,13 @@
 .pill{background:#e7f6ee;color:#1f9d55;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:600}.vid{padding:10px;background:#f4f5f7;border-radius:10px;margin:4px 0}ul.plain{list-style:none;padding:0}a{color:${tc}}footer{margin-top:24px}.profile-logo{width:64px;height:64px;object-fit:contain;margin-left:auto}.pill.info{background:#e8f2fd;color:#1f6fd1}.profile-hero{border-bottom:4px solid ${tc};padding-bottom:14px}@media print{body{background:#fff}.profile-page{box-shadow:none;margin:0;max-width:none}}</style></head><body>${node.innerHTML}</body></html>`;
   }
 
-  function download(a) {
+  async function download(a) {
     const name = (a.name || 'athlete').toLowerCase().replace(/\W+/g, '-');
+    if (root.Nav) {
+      const r = await root.Nav.saveFile(html(a), `${name}-recruiting-profile.html`, 'text/html');
+      if (r !== 'cancelled') ctx.toast(r === 'shared' ? 'Profile page saved. Email it or host it anywhere.' : 'Profile page downloaded. Email it or host it anywhere.');
+      return;
+    }
     try {
       const url = URL.createObjectURL(new Blob([html(a)], { type: 'text/html' }));
       const link = Object.assign(document.createElement('a'), { href: url, download: `${name}-recruiting-profile.html` });

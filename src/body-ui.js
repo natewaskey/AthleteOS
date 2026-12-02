@@ -382,8 +382,11 @@
     return st;
   }
 
-  function download(text, filename, type = 'text/plain') {
-    try {
+  async function download(text, filename, type = 'text/plain') {
+    if (root.Nav) {
+      const r = await root.Nav.saveFile(text, filename, type);
+      if (r !== 'downloaded') return;
+    } else try {
       const blob = new Blob([text], { type });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);

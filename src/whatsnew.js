@@ -6,10 +6,20 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.5.0';
+  const VERSION = '1.5.1';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.5.1',
+      date: '2026-12-02',
+      title: 'Always a way back',
+      items: [
+        ['undo', 'Swipe back works', 'Swiping back (or Android’s back button) now steps back through Motiq: it closes the open pop-up or returns to the page before, instead of doing nothing.'],
+        ['check', 'A close button on every pop-up', 'The ✕ stays at the top while you scroll, and Save / Cancel stay pinned at the bottom of long forms. Every inner page has a ‹ back link.'],
+        ['phone', 'No more stuck screens', 'Exports open the share sheet on iPhone (Save to Files, Mail…) and reports open inside Motiq with Back and Print. Reopening the app never drops you back into a half-finished form.'],
+      ],
+    },
     {
       version: '1.5.0',
       date: '2026-12-02',

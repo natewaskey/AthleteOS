@@ -110,6 +110,7 @@
         <label class="check small"><input type="checkbox" name="parent" ${gateParent ? 'checked' : ''}/> <span>I’m a parent or guardian setting this up for my child</span></label>
         <button class="btn btn-primary btn-block btn-lg" type="submit">Continue</button>
         ${gateError ? `<p class="auth-error" role="alert">${esc(gateError)}</p>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm btn-block" data-legal="gate-back">‹ Back to the start screen</button>
       </form></section></div>`;
   }
 
@@ -211,6 +212,15 @@
     document.addEventListener('click', (e) => {
       const el = e.target.closest && e.target.closest('[data-legal]');
       if (el && el.dataset.legal === 'delete-account') deleteAccount();
+      // A way out of the age step: signed in, sign out; otherwise back to choosing how to use Motiq (nothing is deleted).
+      if (el && el.dataset.legal === 'gate-back') {
+        gateError = '';
+        const C = root.Cloud;
+        if (C && C.status && C.status().signedIn) return C.signOut().catch(() => {}).then(() => ctx.render());
+        ctx.state().mode = null;
+        ctx.save();
+        ctx.render();
+      }
     });
     document.addEventListener('change', (e) => {
       if (e.target.closest && e.target.closest('#legal-gate') && e.target.name === 'parent') {

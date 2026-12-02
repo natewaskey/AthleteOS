@@ -310,6 +310,7 @@ ${(analysis.comments || []).filter((c) => c.from === 'coach' && c.text).length ?
 
   // 10: open the printable report in a new tab.
   function openReport(opts) {
+    if (root.Nav) return root.Nav.openReport(reportHTML(opts), { title: 'Form report' });
     const w = window.open('', '_blank');
     if (!w) return false;
     w.document.open();

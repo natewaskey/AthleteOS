@@ -366,6 +366,55 @@ test('accuracy update: more data points, camera accuracy page, coach filming set
 });
 
 
+test('ways out: back gesture, ✕ on pop-ups, back link on sub-pages, no trap on relaunch', async () => {
+  const { context, page, errors } = await fresh({ viewport: { width: 390, height: 664 } });
+  await demoTeam(page);
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('athleteos:v1'));
+    s.session.role = 'athlete';
+    localStorage.setItem('athleteos:v1', JSON.stringify(s));
+  });
+  await page.reload();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+  const hash = () => page.evaluate(() => location.hash);
+  // Pages are history entries: back returns to the page before.
+  await page.click('#bottombar [data-tab=plan]');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => (location.hash = 'plan/programs'));
+  await page.waitForTimeout(300);
+  assert.ok(await page.locator('#view button:has-text("‹")').count(), 'sub-page has a back link');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  assert.strictEqual(await hash(), '#plan');
+  // A pop-up closes with the back gesture, and its ✕ stays on screen.
+  await page.evaluate(() => document.getElementById('workout-dialog').showModal());
+  await page.waitForTimeout(200);
+  assert.ok(await page.locator('#workout-dialog .dlg-x').isVisible(), 'pop-up has a close button');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  assert.strictEqual(await page.locator('dialog[open]').count(), 0, 'back closed the pop-up');
+  assert.strictEqual(await hash(), '#plan', 'and stayed on the page');
+  await page.evaluate(() => document.getElementById('workout-dialog').showModal());
+  await page.waitForTimeout(200);
+  await page.click('#workout-dialog .dlg-x');
+  await page.waitForTimeout(300);
+  assert.strictEqual(await page.locator('dialog[open]').count(), 0, '✕ closed the pop-up');
+  // Relaunching on a half-finished screen with an unsaved workout: the parent page opens and the workout is offered, not forced.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('athleteos:v1'));
+    localStorage.setItem('athleteos:log-draft', JSON.stringify({ at: Date.now(), athleteId: s.session.athleteId, f: { title: 'Half typed', sport: 'strength' }, ex: [] }));
+  });
+  await page.goto(base + '?start#plan/program:new');
+  await page.waitForTimeout(800);
+  assert.strictEqual(await hash(), '#plan');
+  assert.strictEqual(await page.locator('dialog[open]').count(), 0, 'no pop-up forced open');
+  await page.click('#draft-banner [data-draft=open]');
+  await page.waitForTimeout(300);
+  assert.strictEqual(await page.inputValue('#workout-form [name=title]'), 'Half typed');
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
 // ---------- Motiq 1.6: invite-only and the admin page (the Supabase API is faked here) ----------
 async function fakeCloud(page, rpc) {
   const calls = [];

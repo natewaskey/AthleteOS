@@ -1932,6 +1932,10 @@
       case 'export-poses': {
         if (!an || !active || active.id !== an.id) return ctx.toast('Wait for the analysis to load first.');
         const file = root.Accuracy.toExport(an, active.data, active.result);
+        if (root.Nav) {
+          const r = await root.Nav.saveFile(JSON.stringify(file), `${an.exercise}-${ctx.C.toISODate(new Date(an.createdAt))}-${an.id.slice(0, 6)}.json`, 'application/json');
+          return r === 'cancelled' ? undefined : ctx.toast('Saved. Mark each check good or bad, then run the accuracy report.');
+        }
         const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
         const link = Object.assign(document.createElement('a'), { href: url, download: `${an.exercise}-${ctx.C.toISODate(new Date(an.createdAt))}-${an.id.slice(0, 6)}.json` });
         document.body.append(link);
