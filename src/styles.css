@@ -3649,3 +3649,41 @@ a.more-item { text-decoration: none; color: inherit; }
 .top-fix-tag { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--bad); }
 .top-fix:not(.bad) .top-fix-tag { color: var(--warn); }
 .top-fix-cue { font-size: 1.05rem; margin: 0.4rem 0 0; }
+
+/* ---------- ways out: sticky close on every pop-up, in-app document viewer ---------- */
+dialog { overscroll-behavior: contain; }
+dialog .dlg-sticky-head {
+  position: sticky; top: -1.25rem; z-index: 6;
+  margin: -1.25rem -1.25rem 0.5rem; padding: 1.25rem 1.25rem 0.5rem;
+  background: var(--surface-solid, var(--surface));
+}
+dialog > form > .dlg-sticky-head { margin-top: -1.25rem; }
+.dlg-x-wrap { position: sticky; top: -0.5rem; height: 0; z-index: 7; display: flex; justify-content: flex-end; pointer-events: none; }
+.dlg-x {
+  pointer-events: auto; transform: translate(0.6rem, -0.6rem);
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 1.05rem; line-height: 1; cursor: pointer; color: var(--text);
+  background: var(--surface-solid, var(--surface)); border: 1px solid var(--border-strong, var(--border));
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.6);
+}
+.dlg-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+dialog .dlg-x-pad { padding-right: 2.6rem; }
+
+body.doc-open { overflow: hidden; }
+#doc-viewer {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: var(--bg);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+#doc-viewer .doc-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 12px; border-bottom: 1px solid var(--border); }
+#doc-viewer .doc-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 0.95rem; }
+#doc-viewer iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+
+/* Sub-page back link added when a page doesn't have its own. */
+.page-back { margin-bottom: 0.5rem; }
+@media (max-width: 860px) { body.has-banner main { padding-bottom: calc(200px + env(safe-area-inset-bottom)); } }
+/* Long pop-ups keep Save / Cancel in reach at the bottom. */
+dialog > .dialog-actions:last-child, dialog > form > .dialog-actions:last-child, dialog .app-dialog > .dialog-actions:last-child {
+  position: sticky; bottom: -1.25rem; z-index: 6;
+  margin: 0.5rem -1.25rem -1.25rem; padding: 0.75rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--surface-solid, var(--surface)); border-top: 1px solid var(--border);
+}

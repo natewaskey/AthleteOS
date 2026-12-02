@@ -71,6 +71,7 @@
   }
 
   function download(name, data, type) {
+    if (root.Nav) return root.Nav.saveFile(data, name, type);
     const blob = new Blob([data], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

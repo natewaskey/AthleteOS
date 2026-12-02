@@ -173,6 +173,7 @@
   // ---------- events ----------
 
   function download(name, text, type = 'text/csv') {
+    if (root.Nav) return root.Nav.saveFile(text, name, type);
     const blob = new Blob([text], { type });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -194,10 +195,12 @@
         download(`${slug(st.team.name)}-${el.dataset.kind}-${today()}.csv`, TP().teamCSV(st, el.dataset.kind));
         return ctx.toast('Downloaded');
       case 'team-pdf': {
+        const html = TP().teamReportHTML(st, { teamName: st.team.name, units: ctx.units() });
+        if (root.Nav) return root.Nav.openReport(html, { title: 'Team report' });
         const w = window.open('', '_blank');
         if (!w) return ctx.toast('Allow pop-ups for Motiq to open the report.');
         w.document.open();
-        w.document.write(TP().teamReportHTML(st, { teamName: st.team.name, units: ctx.units() }));
+        w.document.write(html);
         w.document.close();
         return;
       }

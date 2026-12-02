@@ -1656,8 +1656,12 @@
 
   function openMore(show) {
     const sheet = $('#more-sheet');
+    const was = !sheet.hidden;
     sheet.hidden = !show;
     document.body.classList.toggle('sheet-open', !!show);
+    // The back gesture closes the More sheet.
+    if (window.Nav && show && !was) Nav.overlay.open(sheet, () => openMore(false));
+    else if (window.Nav && !show && was) Nav.overlay.closed(sheet);
   }
 
   let lastRendered = null;
@@ -1711,6 +1715,7 @@
       lastRendered = ui.tab;
     }
     view.innerHTML = views[ui.tab]();
+    ensureBackLink(view);
     hydrateVideos($('#view'));
     Form.mount($('#view'));
     Plan.mount();
@@ -1724,12 +1729,37 @@
     if (th) th.scrollTop = th.scrollHeight;
   }
 
-  function go(tab, id = null) {
+  // Every page inside a section (an id after the section, e.g. #plan/programs) gets a way back to the
+  // section's main page, unless it already has its own "‹ …" link.
+  function ensureBackLink(view) {
+    if (!ui.id || (ui.tab === 'messages' && !window.matchMedia('(max-width: 860px)').matches)) return;
+    const own = $$('button, a', view).some((b) => {
+      const t = (b.textContent || '').trim();
+      return (/^‹\s*\S/.test(t) && !/^‹\s*prev/i.test(t)) || /^back\b/i.test(b.getAttribute('aria-label') || '');
+    });
+    if (own) return;
+    const sec = sectionOf(ui.tab);
+    const label = (sec && ((sec.sub || []).find((x) => x[0] === ui.tab) || [])[1]) || (sec && sec.label) || 'Back';
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-sm btn-ghost page-back';
+    btn.dataset.tabLink = ui.tab;
+    btn.textContent = '‹ ' + label;
+    const banner = view.querySelector(':scope > .demo-banner');
+    if (banner) banner.after(btn);
+    else view.prepend(btn);
+  }
+
+  function go(tab, id = null, opts = {}) {
     const changed = tab !== ui.tab || (id || null) !== ui.id;
     ui.tab = tab;
     ui.id = id || null;
     const hash = '#' + tab + (ui.id ? '/' + ui.id : '');
-    if (tab && location.hash !== hash) history.replaceState(null, '', hash);
+    // Each page is a history entry, so the phone's back gesture (and Android's back button) steps back
+    // through the app. A leftover pop-up entry on top is replaced rather than stacked on.
+    if (tab && location.hash !== hash) {
+      if (opts.replace || (window.Nav && Nav.onOverlayEntry())) history.replaceState(null, '', hash);
+      else history.pushState(null, '', hash);
+    }
     openMore(false);
     const M = window.Motion;
     const swap = () => {
@@ -1919,6 +1949,25 @@
     syncRpeHint();
     wDialog.showModal();
     if (!w) restoreLogDraft();
+  }
+
+  function offerLogDraft() {
+    if ($('#draft-banner')) return;
+    const el = document.createElement('div');
+    el.id = 'draft-banner';
+    el.className = 'app-banner';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<span>You have an unsaved workout.</span><button class="btn btn-sm btn-primary" data-draft="open">Finish it</button><button class="btn btn-sm btn-ghost" data-draft="discard">Discard</button>';
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-draft]');
+      if (!b) return;
+      el.remove();
+      document.body.classList.toggle('has-banner', !!document.querySelector('.app-banner'));
+      if (b.dataset.draft === 'open') openWorkout(null);
+      else clearLogDraft();
+    });
+    document.body.append(el);
+    document.body.classList.add('has-banner');
   }
 
   // Unsaved new workout: kept on this device so a refresh or a closed tab doesn't lose it.
@@ -2707,8 +2756,13 @@
 
   // ---------- import / export ----------
 
-  function download(text, filename) {
-    try {
+  async function download(text, filename) {
+    // Phones: the share sheet (Save to Files). A plain download in the installed iPhone app opens the
+    // file full screen with no way back.
+    if (window.Nav) {
+      const r = await Nav.saveFile(text, filename, 'application/json');
+      if (r !== 'downloaded') return;
+    } else try {
       const blob = new Blob([text], { type: 'application/json' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
@@ -2900,17 +2954,31 @@
   } catch {}
   const sharedIn = /[?&]shared=1/.test(location.hash);
   if (sharedIn) history.replaceState(null, '', '#form');
-  const [initialTab, initialId] = location.hash.slice(1).split('/');
-  go(initialTab || '', initialId);
+  let [initialTab, initialId] = location.hash.slice(1).split('/');
+  // Opening the app fresh never drops the person back inside a half-finished screen (program generator,
+  // workout builder) unless there's unsaved work to pick up there.
+  if (window.Nav && initialId) {
+    let hasDraft = false;
+    try {
+      hasDraft = !!sessionStorage.getItem('athleteos:builder');
+    } catch {}
+    const r = Nav.coldStartRoute(initialTab, initialId, { hasDraft });
+    if (r.id !== (initialId || null)) {
+      initialId = r.id;
+      history.replaceState(null, '', '#' + initialTab);
+    }
+  }
+  go(initialTab || '', initialId, { replace: true });
   if (sharedIn) pickUpShare();
   window.__booted = true;
   // Refreshing mid-workout keeps focus mode and the rest timer where they were.
   if (state.mode != null && window.LiveUI) LiveUI.restoreFocus();
   if (state.mode != null && window.PlanUI && PlanUI.restoreRest) PlanUI.restoreRest();
-  // A workout that was being typed when the page reloaded opens again with what was entered.
+  // A workout that was being typed when the app closed: offer to finish it rather than reopening the
+  // form on every launch (which could trap someone in it).
   try {
     const d = JSON.parse(localStorage.getItem(LOG_DRAFT) || 'null');
-    if (d && state.mode != null && role() === 'athlete' && d.athleteId === me().id && !$('#focus-mode')) openWorkout(null);
+    if (d && state.mode != null && role() === 'athlete' && d.athleteId === me().id && !$('#focus-mode')) offerLogDraft();
   } catch {}
   if (window.CloudUI) CloudUI.checkRecovery();
   if (window.WhatsNew) WhatsNew.maybeShow(state.mode != null && !sharedIn);

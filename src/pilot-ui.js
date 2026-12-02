@@ -143,6 +143,7 @@
 
   // ---------- actions ----------
   function openPrint(html) {
+    if (root.Nav) return root.Nav.openReport(html, { title: 'Print sheet' });
     const w = window.open('', '_blank');
     if (!w) return ctx.toast('Allow pop-ups for Motiq to open the sheet.');
     w.document.open();
@@ -262,6 +263,11 @@
       }
       case 'backup': {
         const blob = new Blob([Pi().backup(st)], { type: 'application/json' });
+        const fname = `${String(teamName()).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-motiq-backup-${today()}.json`;
+        if (root.Nav) {
+          const r = await root.Nav.saveFile(blob, fname, 'application/json');
+          return r === 'cancelled' ? undefined : ctx.toast(r === 'shared' ? 'Saved' : 'Downloaded');
+        }
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
