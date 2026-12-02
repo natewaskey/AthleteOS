@@ -788,6 +788,10 @@
       // Wellness logs; their own modules (nutrition.js, mind.js) normalise entries as they're created.
       meals: objList(input.meals, 2000),
       supplements: objList(input.supplements, 100),
+      // Weekly test-group feedback (pilot.js): [{ week, useful 1-5, confusing, wish, at }].
+      pilotFeedback: objList(input.pilotFeedback, 60),
+      // When the stricter under-18 defaults were applied (pilot.js), so they're applied once and can be changed.
+      minorDefaultsAt: Number(input.minorDefaultsAt) || null,
       fvProfiles: objList(input.fvProfiles, 50), // jump force-velocity profiles (fv.js)
       // Whole-body view: strength-ratio tests, prevention routines done, pain monitoring and report cards
       // (prevention.js, checkup.js normalise entries as they're created).
@@ -1714,7 +1718,14 @@
       policy: normalizePolicy(raw.policy),
       approvals: (Array.isArray(raw.approvals) ? raw.approvals.map(normalizeApproval) : []).slice(-300),
       activeStaffId: String(raw.activeStaffId || 'coach-1'),
-      team: { name: String(raw.team?.name || '').slice(0, 80), onboarded: raw.team?.onboarded !== false },
+      team: {
+        name: String(raw.team?.name || '').slice(0, 80),
+        onboarded: raw.team?.onboarded !== false,
+        // Team quick start (idea 22): the team's main sport; empty until a coach picks one.
+        ...(SPORT_INFO[raw.team?.sport] ? { sport: raw.team.sport } : {}),
+        // Test group mode (ideas 23, 26): weekly feedback questions and pilot stats while it's on.
+        ...(raw.team?.pilot && typeof raw.team.pilot === 'object' ? { pilot: { on: !!raw.team.pilot.on, start: /^\d{4}-\d{2}-\d{2}$/.test(raw.team.pilot.start || '') ? raw.team.pilot.start : null, end: /^\d{4}-\d{2}-\d{2}$/.test(raw.team.pilot.end || '') ? raw.team.pilot.end : null } } : {}),
+      },
       ai: { enabled: !!raw.ai?.enabled, fallbacks: raw.ai?.fallbacks !== false },
       // Data saved before modes existed was team-style; a fresh install stays unchosen.
       mode: raw.mode === 'solo' || raw.mode === 'team' ? raw.mode : raw.mode === null ? null : 'team',

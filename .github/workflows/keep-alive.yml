@@ -1,0 +1,33 @@
+# Keeps the Supabase project awake during the test group. The free plan pauses a project after about a week
+# with no activity; this calls the tiny public `ping` function every 2 days. The key below is the app's
+# publishable key (already public in src/cloud-config.js). Upgrading to Supabase Pro makes this unnecessary.
+# Note: GitHub turns scheduled jobs off after 60 days with no commits; re-enable it under Actions if that happens.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: '17 15 */2 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping the database
+        run: |
+          URL=$(grep -oE "url: '[^']+'" src/cloud-config.js | cut -d"'" -f2)
+          KEY=$(grep -oE "key: '[^']+'" src/cloud-config.js | cut -d"'" -f2)
+          if [ -z "$URL" ]; then echo "Cloud is off (no url in cloud-config.js)"; exit 0; fi
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/out -w '%{http_code}' -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
+            echo "HTTP $code: $(cat /tmp/out)"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::warning::Supabase didn't answer. If the project is paused, restore it in the Supabase dashboard."
+          exit 1

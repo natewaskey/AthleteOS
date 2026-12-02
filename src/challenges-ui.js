@@ -100,7 +100,7 @@
             <button class="btn btn-primary" type="submit">+ Log</button></form>` : ''}
         </section>
         ${lb.rows.length > 1 || coach() ? `<section class="card span-7"><div class="card-head"><h3>Leaderboard</h3></div>
-          <ol class="leaderboard">${lb.rows.map((r) => `<li class="${!coach() && r.athlete.id === ctx.me().id ? 'me' : ''}"><span class="rank">${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</span><span class="main">${esc(ctx.athleteName(r.athlete))}${r.done ? ' ✅' : ''}</span><span class="val">${fmtVal(ch, r.value)}</span><div class="bar"><i style="width:${ch.mode === 'team' ? r.pct : r.pct}%"></i></div></li>`).join('')}</ol></section>` : ''}
+          <ol class="leaderboard">${lb.rows.map((r) => `<li class="${!coach() && r.athlete.id === ctx.me().id ? 'me' : ''}"><span class="rank">${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</span><span class="main">${esc(!coach() && root.Pilot && r.athlete.id !== ctx.me().id ? root.Pilot.displayName(r.athlete) : ctx.athleteName(r.athlete))}${r.done ? ' ✅' : ''}</span><span class="val">${fmtVal(ch, r.value)}</span><div class="bar"><i style="width:${ch.mode === 'team' ? r.pct : r.pct}%"></i></div></li>`).join('')}</ol></section>` : ''}
         ${myEntries.length ? `<section class="card span-5"><div class="card-head"><h3>Your log</h3></div><ul class="list">${myEntries.map((e) => `<li><div class="main">${esc(ctx.relDate(e.date))}</div><strong>${fmtVal(ch, e.value)}</strong><button class="btn btn-sm btn-ghost btn-danger" data-ch-entry-del="${ch.id}:${e.id}" aria-label="Delete entry">✕</button></li>`).join('')}</ul></section>` : ''}
       </div>`;
   }

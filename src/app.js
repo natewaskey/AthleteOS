@@ -23,7 +23,7 @@
     { id: 'help', label: 'Help & FAQ', icon: 'help', routes: ['help'] },
   ];
   const COACH_SECTIONS = [
-    { id: 'team', label: 'Team', icon: 'users', routes: ['team', 'body'] },
+    { id: 'team', label: 'Team', icon: 'users', routes: ['team', 'body', 'pilot'], sub: [['team', 'Team'], ['pilot', 'Test group']] },
     { id: 'training', label: 'Training', icon: 'dumbbell', routes: ['plan', 'calendar', 'approvals', 'library'], sub: [['plan', 'Plan & library'], ['calendar', 'Calendar'], ['approvals', 'Approvals'], ['library', 'Exercises']] },
     { id: 'performance', label: 'Performance', icon: 'trophy', routes: ['performance', 'reports', 'challenges', 'screen', 'summary', 'profile'], sub: [['performance', 'Testing'], ['reports', 'Reports'], ['challenges', 'Challenges'], ['screen', 'Movement screens']] },
     { id: 'health', label: 'Health', icon: 'shield', routes: ['health', 'recover'], sub: [['health', 'Injuries'], ['recover', 'Recovery']] },
@@ -656,7 +656,7 @@
       const a = me();
       const t = today();
       const consentBanner = !solo() && C.needsConsent(a, t) ? `<div class="banner warn" role="note">🔒 You’re under 18, so a parent or guardian needs to approve sharing your data with your coaches. <button class="btn btn-sm" data-tab-link="settings">Set up consent</button></div>` : '';
-      const guide = window.Guide ? Guide.athleteCard(state, a, { team: !solo(), today: t }) : '';
+      const guide = (window.PilotUI ? PilotUI.feedbackCard(a) : '') + (window.Guide ? Guide.athleteCard(state, a, { team: !solo(), today: t }) : '');
       if (!a.workouts.length && !a.checkins.length && !Plan.todayCard(a)) return consentBanner + onboarding(a, guide);
       const checkin = checkinFor(a, t);
       const ready = C.readiness(checkin, a.checkins, a.workouts, t);
@@ -1166,6 +1166,10 @@
       return window.TeamPlusUI ? TeamPlusUI.reportsView() : '';
     },
 
+    pilot() {
+      return window.PilotUI ? PilotUI.view() : '';
+    },
+
     org() {
       return window.TeamPlusUI ? TeamPlusUI.orgView() : '';
     },
@@ -1671,6 +1675,8 @@
     }
     if (window.TeamPlusUI) TeamPlusUI.syncLoad(); // practices and games count toward training load
     if (window.WorkbookUI && role() === 'coach') WorkbookUI.autoRefresh(); // keeps a Google Sheets live link current
+    // Stricter privacy defaults for under-18s, applied once on the athlete's own device (they can change them).
+    if (window.Pilot && role() === 'athlete' && state.mode !== 'solo' && me() && Pilot.minorDefaults(me(), C.toISODate(new Date()))) save();
     const views = role() === 'coach' ? coachViews : athleteViews;
     const allowed = !!sectionOf(ui.tab) || HIDDEN_ROUTES.includes(ui.tab);
     if (!views[ui.tab] || !allowed) {
@@ -2801,6 +2807,20 @@
   if (window.FormPlus) FormPlus.init(shared);
   if (window.TeamPlusUI) TeamPlusUI.init(shared);
   if (window.WorkbookUI) WorkbookUI.init(shared);
+  if (window.PilotUI)
+    PilotUI.init({
+      ...shared,
+      // End of pilot: the team was deleted from the cloud; clear this device too.
+      wipeLocal: () => {
+        state = C.emptyState();
+        save();
+        Media.clear().catch(() => {});
+        Form.clearCaches();
+        Plan.reset();
+        Programs.reset();
+        go(firstTab());
+      },
+    });
   if (window.Legal) Legal.init(shared);
   if (window.Plans) Plans.init(shared);
   if (window.Beta) Beta.init(shared);
