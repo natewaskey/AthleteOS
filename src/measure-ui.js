@@ -62,7 +62,7 @@
             <label><input type="radio" name="measure-tool" value="line" ${at.tool === 'line' ? 'checked' : ''}/> Line vs vertical (2 taps)</label>
           </div>
           <p class="muted small">${at.tool === 'joint' ? 'Tap the first point, then the joint, then the last point (e.g. hip, knee, ankle).' : 'Tap two points along a segment (e.g. knee then ankle for shin angle).'} Film or photograph square-on to the movement.</p>
-          <label class="btn btn-sm" style="cursor:pointer">📁 Choose photo or video<input type="file" accept="image/*,video/*" data-measure-file hidden/></label>
+          <label class="btn btn-sm" style="cursor:pointer;display:inline-flex">Choose photo or video<input type="file" accept="image/*,video/*" data-measure-file hidden/></label>
           <div class="measure-stage" ${at.src ? '' : 'hidden'}>
             ${at.kind === 'video' ? `<video id="measure-video" src="${at.src}" playsinline muted preload="auto"></video><input type="range" min="0" max="1000" value="0" data-measure-scrub aria-label="Find the frame"/>` : at.src ? `<img id="measure-img" src="${at.src}" alt="Photo to measure"/>` : ''}
             <canvas id="measure-canvas" aria-label="Tap points on the picture"></canvas>
