@@ -1073,6 +1073,10 @@
       ...([2, 4, 8].includes(Number(input.timeScale)) ? { timeScale: Number(input.timeScale) } : {}),
       ...([2, 4, 8].includes(Number(input.slowMoAsk)) && !input.timeScale && !input.slowMoNo ? { slowMoAsk: Number(input.slowMoAsk) } : {}),
       ...(input.slowMoNo ? { slowMoNo: true } : {}),
+      // Exercise auto-detect (idea 12): the best guesses, until the athlete confirms one.
+      ...(input.guess && Array.isArray(input.guess.ids) && input.guess.ids.length ? { guess: { ids: input.guess.ids.map(String).filter((x) => FORM_EXERCISES.includes(x)).slice(0, 4), confirmed: !!input.guess.confirmed } } : {}),
+      // Re-check reminder dismissed (idea 25).
+      ...(input.recheckOff ? { recheckOff: true } : {}),
     };
   }
 

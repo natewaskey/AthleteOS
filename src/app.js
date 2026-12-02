@@ -650,12 +650,13 @@
           <div class="quick-actions">
             ${qa('data-action="open-checkin"', 'check', checkin ? 'Edit check-in' : 'Check in')}
             ${qa('data-smart="voice"', 'mic', 'Voice log')}
-            ${qa('data-tab-link="live"', 'video', 'Live coach')}
+            ${qa('data-form-action="new"', 'video', 'Check form')}
             ${qa('data-well-tab="mind"', 'wind', 'Breathe')}
           </div>
         </header>
         ${inbox ? `<div class="updates" role="region" aria-label="Updates">${inbox}</div>` : ''}
         <div class="bento">
+          ${window.FormUI && FormUI.todayTile ? FormUI.todayTile() : ''}
           ${sessionTile(session, next, t)}
           ${window.Fusion ? Fusion.bodyTile(state, a, t) : ''}
           ${readyTile(a, ready, t)}

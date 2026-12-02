@@ -2228,6 +2228,96 @@
     return null;
   }
 
+  /*
+   * guessExercise(frames, aspect) -> [{ id, label, view, fit }] best first (idea 12)
+   * Exercise auto-detect. Each clip is boiled down to a few numbers (how far the hips travel up and
+   * sideways, how much the knees, hips and elbows bend, whether the hands go overhead, whether the
+   * body is horizontal, how even the legs are, whether the feet leave the floor). Each exercise's
+   * numbers come from its own simulated reps, so every movement the checker knows is covered.
+   * The athlete confirms the guess; it's never applied silently.
+   */
+  const FEATURE_W = [2.2, 1.6, 1.4, 1.6, 1.2, 1.6, 0.8, 1.2, 1.4, 1.6, 1.8, 0.9, 1.2, 1.2, 0.9, 0.9];
+  function clipFeatures(frames, aspect = 16 / 9) {
+    const good = frames.filter((f) => f && f.lm && f.lm.length >= 33);
+    if (good.length < 8) return null;
+    const P = (f, i) => ({ x: f.lm[i][0] * aspect, y: f.lm[i][1], v: f.lm[i][3] ?? 1 });
+    const ang = (a, b, c) => angle3(a, b, c);
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const rows = good.map((f) => {
+      const lh = P(f, 23), rh = P(f, 24), lk = P(f, 25), rk = P(f, 26), la = P(f, 27), ra = P(f, 28);
+      const ls = P(f, 11), rs = P(f, 12), le = P(f, 13), re = P(f, 14), lw = P(f, 15), rw = P(f, 16);
+      const hip = mid(lh, rh), sh = mid(ls, rs), an = mid(la, ra);
+      const leg = (Math.hypot(lh.x - la.x, lh.y - la.y) + Math.hypot(rh.x - ra.x, rh.y - ra.y)) / 2;
+      const kL = ang(lh, lk, la), kR = ang(rh, rk, ra);
+      return {
+        leg, hipY: hip.y, hipX: hip.x, ankY: Math.max(la.y, ra.y),
+        knee: (kL + kR) / 2, kneeGap: Math.abs(kL - kR),
+        hipA: (ang(ls, lh, lk) + ang(rs, rh, rk)) / 2,
+        elbow: (ang(ls, le, lw) + ang(rs, re, rw)) / 2,
+        over: Math.min(lw.y, rw.y) < Math.min(ls.y, rs.y) - 0.15 * leg ? 1 : 0,
+        torso: fromVertical(hip, sh),
+        wristY: (lw.y + rw.y) / 2,
+        feet: Math.abs(la.x - ra.x),
+        shW: Math.abs(ls.x - rs.x),
+        trunkTurn: Math.atan2(rs.y - ls.y, rs.x - ls.x),
+      };
+    });
+    const L = median(rows.map((r) => r.leg)) || 0.4;
+    const col = (k) => rows.map((r) => r[k]).filter((x) => x != null && isFinite(x));
+    const rng = (k) => percentile(col(k), 0.95) - percentile(col(k), 0.05);
+    const p5 = (k) => percentile(col(k), 0.05);
+    const med = (k) => median(col(k));
+    return [
+      rng('hipY') / L, // hips up and down
+      Math.min(3, rng('hipX') / L) / 1.5, // hips travel sideways (running, carries, bounds)
+      p5('knee') / 180, // deepest knee bend
+      rng('knee') / 120,
+      p5('hipA') / 180, // deepest hip bend
+      rng('hipA') / 120,
+      p5('elbow') / 180,
+      rng('elbow') / 120,
+      col('over').reduce((a, b) => a + b, 0) / rows.length, // hands overhead
+      med('torso') / 90, // torso tilt (1 = flat)
+      Math.min(1, percentile(col('torso'), 0.95) / 90) - Math.min(1, p5('torso') / 90), // torso swing
+      rng('wristY') / L,
+      med('kneeGap') / 90, // legs doing different things (lunges, single-leg)
+      Math.min(2, med('feet') / L), // stance width in the picture
+      Math.min(1.5, med('shW') / L), // shoulders square to the camera (front view)
+      Math.max(0, (percentile(col('ankY'), 0.95) - p5('ankY')) / L - 0.02), // feet leave the floor
+    ];
+  }
+
+  let protoCache = null;
+  function prototypes() {
+    if (protoCache) return protoCache;
+    protoCache = [];
+    for (const [id, ex] of Object.entries(EXERCISES)) {
+      for (const view of ex.views || ['side']) {
+        try {
+          const sim = simulate(id, { view, fps: 15 });
+          const f = clipFeatures(sim.frames, sim.aspect);
+          if (f) protoCache.push({ id, view, f });
+        } catch {}
+      }
+    }
+    return protoCache;
+  }
+
+  function guessExercise(frames, aspect = 16 / 9, { top = 4 } = {}) {
+    const f = clipFeatures(frames, aspect);
+    if (!f) return [];
+    const best = new Map();
+    for (const p of prototypes()) {
+      let d = 0;
+      for (let i = 0; i < f.length; i++) d += FEATURE_W[i] * (f[i] - p.f[i]) ** 2;
+      d = Math.sqrt(d);
+      if (!best.has(p.id) || d < best.get(p.id).d) best.set(p.id, { id: p.id, view: p.view, d });
+    }
+    const list = [...best.values()].sort((a, b) => a.d - b.d).slice(0, top);
+    const d0 = list.length ? list[0].d : 1;
+    return list.map((x) => ({ id: x.id, label: EXERCISES[x.id].label, view: x.view, fit: +Math.max(0, Math.min(1, 1 - (x.d - d0) / (d0 + 0.25)) * (1 / (1 + d0))).toFixed(2) }));
+  }
+
   // ---------- main entry ----------
 
   // ---------- sprint start and cutting ----------
@@ -3338,6 +3428,14 @@
     scoreOf,
     simulate,
     footContacts,
+    repairSwaps,
+    smoothFrames,
+    sideCorrect,
+    clean,
+    slowMotionGuess,
+    adjustBand,
+    clipFeatures,
+    guessExercise,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Movement;

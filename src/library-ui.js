@@ -61,7 +61,7 @@
           <div class="lib-actions">
             <button type="button" class="btn btn-sm" data-howto-demo="${esc(x.name)}" data-howto-kind="name">▶ Watch</button>
             ${is3d ? `<button type="button" class="btn btn-sm btn-ghost" data-howto-demo="${esc(x.name)}" data-howto-kind="name" data-howto-mode="3d">3D</button>` : ''}
-            ${x.form ? '<span class="pill info" title="You can check your form on this lift with the camera">Form check</span>' : ''}
+            ${x.form && !(root.FormUI && root.FormUI.isCoach && root.FormUI.isCoach()) ? `<button type="button" class="btn btn-sm btn-primary" data-form-action="new" data-exercise="${esc(x.form)}" title="Film this and get your form score">📷 Check my form</button>` : ''}
           </div>
         </div>
       </article>`;
