@@ -133,6 +133,7 @@ form.join button { justify-self: start; }
 .tabs button[aria-selected="true"] { color: #061018; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 .tabpanel { margin-top: 22px; }
 .tabpanel[hidden] { display: none; }
+[data-locked][hidden], [data-open][hidden] { display: none !important; }
 .who-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .who-grid .card h3 { display: flex; gap: 10px; align-items: center; }
 .who-grid .card h3 svg { width: 22px; height: 22px; flex: none; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -194,7 +195,7 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
 <header class="top"><div class="wrap">
   <a class="brand" href="welcome.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22 L11 10 L16 18 L21 8 L28 22"/></svg>Motiq <span class="beta">Beta</span></a>
   <nav class="links" aria-label="Sections"><a href="#builder">Program builder</a><a href="#form">Form checker</a><a href="#coaches">Coaches</a><a href="#safety">Safety</a><a href="#about">About</a><a href="#faq">FAQ</a></nav>
-  <a class="btn sm" href="./?start">Open the app</a>
+  <a class="btn sm" href="./?start" data-open-label="Open the app">Sign in</a>
 </div></header>
 
 <main class="wrap">
@@ -203,8 +204,8 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
     <div class="eyebrow">Training app for athletes and teams</div>
     <h1>Train smarter.<br/><span>Together.</span></h1>
     <p class="lead">Motiq builds a training program around each athlete, checks lifting form from a quick phone video, and shows your whole body at a glance, so problems show up before they hurt.</p>
-    <div class="cta"><a class="btn primary" href="./?start">Start free</a><a class="btn" href="#beta">Join the coach beta</a><a class="btn" href="#demo">Watch the demo</a></div>
-    <p class="note">Works in any phone browser. Free for athletes.</p>
+    <div class="cta"><a class="btn primary" href="#beta" data-locked>Request an invite</a><a class="btn primary" href="./?start" data-open hidden>Start free</a><a class="btn" href="#demo">Watch the demo</a><a class="btn" href="./?start" data-locked>Sign in</a><a class="btn" href="#beta" data-open hidden>Join the coach beta</a></div>
+    <p class="note"><span data-locked>Invite-only while we test with a small group of teams.</span><span data-open hidden>Works in any phone browser. Free for athletes.</span></p>
   </div>
   <div class="phone"><video autoplay muted loop playsinline preload="metadata" poster="site/media/hero.jpg" aria-label="Motiq in use: the Today screen with the glowing body figure, a training plan and a form check"><source src="site/media/hero.mp4" type="video/mp4" /></video></div>
 </div>
@@ -234,7 +235,7 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
       <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>See yourself improve</h3><p>Jumps, sprints, maxes and form scores over time, with personal records called out.</p></div>
       <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>Stay healthy</h3><p>Your whole body at a glance, so a sore spot gets attention before it turns into an injury.</p></div>
     </div>
-    <div class="cta"><a class="btn primary" href="./?start">Start free</a></div>
+    <div class="cta"><a class="btn primary" href="#beta" data-locked>Request an invite</a><a class="btn primary" href="./?start" data-open hidden>Start free</a></div>
   </div>
   <div class="tabpanel" role="tabpanel" id="p-coa" aria-labelledby="t-coa" hidden>
     <div class="who-grid">
@@ -437,9 +438,9 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
 <section id="beta">
   <div class="beta-box">
     <div>
-      <div class="eyebrow">Coach beta</div>
-      <h2>Bring Motiq to <b>your team</b></h2>
-      <p class="sub">We’re opening the beta to a small group of teams this season. Leave your details and we’ll send you an invite code. Free for the whole beta.</p>
+      <div class="eyebrow"><span data-locked>Invite-only beta</span><span data-open hidden>Coach beta</span></div>
+      <h2><span data-locked>Request an <b>invite</b></span><span data-open hidden>Bring Motiq to <b>your team</b></span></h2>
+      <p class="sub">Motiq is invite-only while we test it with a small group of teams. Coaches, athletes and parents: leave your details and we’ll send you an invite. Free for the whole beta.</p>
     </div>
     <form class="join card" id="join" novalidate>
       <label>Name <input id="j-name" name="name" autocomplete="name" maxlength="100" /></label>
@@ -549,6 +550,22 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
       new IntersectionObserver(function (es) { es.forEach(function (x) { visible = x.isIntersecting; if (visible) start(); }); }, { rootMargin: '400px 0px' }).observe(stage);
     } else { visible = true; start(); }
   }
+
+  // Invite-only (Motiq 1.6): the page starts with the invite-only buttons; if the app is open to everyone,
+  // swap back to "Start free".
+  (function () {
+    var cfg = window.CLOUD_CONFIG || {};
+    if (!cfg.url) return;
+    fetch(cfg.url + '/rest/v1/app_config?select=invite_only', { headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rows) {
+        if (!rows || !rows[0] || rows[0].invite_only !== false) return;
+        document.querySelectorAll('[data-locked]').forEach(function (el) { el.hidden = true; });
+        document.querySelectorAll('[data-open]').forEach(function (el) { el.hidden = false; });
+        document.querySelectorAll('[data-open-label]').forEach(function (el) { el.textContent = el.getAttribute('data-open-label'); });
+      })
+      .catch(function () {});
+  })();
 
   // Beta sign-up goes to the waitlist table through join_waitlist().
   var form = document.getElementById('join'), msg = document.getElementById('j-msg');
