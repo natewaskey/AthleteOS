@@ -2837,6 +2837,148 @@
     if (EXT) EXT({ def, keyed, vary, raw, pose, sample, rep, alternate, swap, squat, hinge, squatF, fig, quad, floorBody, kneelF, step, reach, rotate, lean, drop, shift, add, angle, dist, mixP, lerp, clamp, ease, dir, L, TAU, v01, bar, db, kb, STAND, rotKeys, legKeys, armKeys, piece, runDef, runPose, lowest, DEMOS });
   }
 
+  // ---------- real recorded motion (mocap-data.js, CMU motion capture) ----------
+  /*
+   * Demos listed here play real recorded movement instead of hand-set keyframes. The original keyframe demo stays
+   * in DEMOS[id].frame, so variations built on it (vary) keep working; DEMOS[id].mocap takes over playback.
+   * Cycles loop on the spot with the floor ticks moving at the runner's real speed, so planted feet don't slide.
+   */
+  const MOCAP = typeof module !== 'undefined' && module.exports ? (() => { try { return require('./mocap-data.js'); } catch (e) { return null; } })() : root.MotiqMocap;
+  const CLIPS = {};
+  function clip(key) {
+    if (CLIPS[key]) return CLIPS[key];
+    const c = MOCAP && MOCAP.clips[key];
+    if (!c) return null;
+    const bin = typeof atob === 'function' ? atob(c.d) : Buffer.from(c.d, 'base64').toString('binary');
+    const n = bin.length / 2;
+    const a = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+      if (v > 32767) v -= 65536;
+      a[i] = v / MOCAP.scale;
+    }
+    return (CLIPS[key] = { ...c, a, J: MOCAP.joints.length });
+  }
+  // Smooth (Catmull-Rom) sample of every joint at loop phase u, as 3D points.
+  function mocapPose(key, u) {
+    const c = clip(key);
+    const n = c.n;
+    const f = (((u % 1) + 1) % 1) * n;
+    const i1 = Math.floor(f);
+    const t = f - i1;
+    const idx = [i1 - 1, i1, i1 + 1, i1 + 2].map((i) => ((i % n) + n) % n);
+    const w = [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2];
+    const P = {};
+    MOCAP.joints.forEach((name, j) => {
+      const p = [0, 0, 0];
+      for (let k = 0; k < 4; k++) for (let d = 0; d < 3; d++) p[d] += w[k] * c.a[(idx[k] * c.J + j) * 3 + d];
+      P[name] = p;
+    });
+    return fitBones(P);
+  }
+  // Smoothing between frames can stretch a bone a hair; put every bone back to the figure's exact length.
+  function fitBones(P) {
+    const put = (from, to, len) => {
+      const a = P[from];
+      const b = P[to];
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
+      P[to] = [a[0] + ((b[0] - a[0]) * len) / d, a[1] + ((b[1] - a[1]) * len) / d, a[2] + ((b[2] - a[2]) * len) / d];
+    };
+    const neck0 = P.neck;
+    put('hip', 'neck', L.trunk);
+    const dn = [P.neck[0] - neck0[0], P.neck[1] - neck0[1], P.neck[2] - neck0[2]];
+    const hd = [P.head[0] + dn[0], P.head[1] + dn[1], P.head[2] + dn[2]];
+    P.head = hd;
+    put('neck', 'head', L.neck + L.head);
+    for (const s of ['A', 'B']) {
+      const toe = P['toe' + s].map((v, i) => v - P['ankle' + s][i]);
+      const heel = P['heel' + s].map((v, i) => v - P['ankle' + s][i]);
+      put('hip' + s, 'knee' + s, L.thigh);
+      put('knee' + s, 'ankle' + s, L.shin);
+      P['toe' + s] = P['ankle' + s].map((v, i) => v + toe[i]);
+      P['heel' + s] = P['ankle' + s].map((v, i) => v + heel[i]);
+      P['sh' + s] = P['sh' + s].map((v, i) => v + dn[i]);
+      put('sh' + s, 'elbow' + s, L.ua);
+      put('elbow' + s, 'wrist' + s, L.fa);
+    }
+    return P;
+  }
+  // Floor tick spacing that divides one stride exactly, so the loop has no jump.
+  const tickGap = (c, sec) => {
+    const stride = Math.abs(c.speed) * c.sec;
+    return stride > 0.05 ? stride / Math.max(1, Math.round(stride / 0.3)) : 0.3;
+  };
+  function useMocap(id, key, o = {}) {
+    const spec = DEMOS[id];
+    const c = clip(key);
+    if (!spec || !c) return;
+    const view = o.view || c.view;
+    const rate = o.rate || 1;
+    spec.sec = c.sec / rate;
+    spec.view = view;
+    spec.src = c.src;
+    const old = spec.frame || null;
+    spec.mocap = (u) => {
+      const P = mocapPose(key, u);
+      if (o.y) for (const k in P) P[k][1] += o.y;
+      // Long runs (starts, stops): the camera follows the hips and the floor slides past instead.
+      let travelled = null;
+      if (o.follow) {
+        const hx = P.hip[0];
+        for (const k in P) P[k][0] -= hx;
+        // floor marks only ever move forward (they stop while the athlete settles back to the start pose)
+        if (!c.reach) {
+          c.reach = [];
+          let m = -Infinity;
+          for (let i = 0; i <= 96; i++) c.reach.push((m = Math.max(m, mocapPose(key, i / 96).hip[0])));
+        }
+        travelled = Math.max(hx, c.reach[Math.floor(u * 96)]);
+      }
+      const joints = {};
+      for (const [k, p] of Object.entries(P)) joints[k] = view === 'front' ? [p[2], p[1]] : [p[0], p[1]];
+      let props = [];
+      if (c.mode === 'cycle' && c.speed > 0.05 && o.scroll !== false) props.push({ type: 'scroll', speed: (o.back ? -1 : 1) * c.speed * rate, u, sec: spec.sec, gap: tickGap(c), front: view === 'front' });
+      if (travelled != null) props.push({ type: 'scroll', speed: 0, u, sec: spec.sec, dist: travelled });
+      if (o.props) props = [...props, ...o.props(joints, u, P)];
+      const hud = o.hud != null ? (typeof o.hud === 'function' ? o.hud(u) : { label: o.hud }) : old ? (old(u, spec).hud || {}) : {};
+      return { joints, props, hud, view, p3: P };
+    };
+  }
+  if (MOCAP) {
+    // Running at different speeds.
+    for (const id of ['easy-jog']) useMocap(id, 'jog');
+    for (const id of ['easy-run', 'long-run']) useMocap(id, 'run');
+    for (const id of ['tempo-run', 'threshold-run', 'strides']) useMocap(id, 'tempo');
+    useMocap('flying', 'sprint');
+    // Starts, stops and moving backwards.
+    useMocap('accel', 'accel', { follow: true, hud: 'Low push, drive the arms, rise gradually' });
+    useMocap('falling-start', 'standing-start', { follow: true, hud: 'Lean until you fall, then sprint' });
+    useMocap('decel', 'decel', { follow: true, hud: 'Shorter steps, hips low, chest over the knees' });
+    for (const id of ['backpedal', 'backpedal-only', 'backward-run']) useMocap(id, 'backward', { back: true, hud: 'Stay low, push off the front of the foot' });
+    // Lateral.
+    for (const id of ['shuffle', 'defensive-slide']) useMocap(id, 'slide', { scroll: false });
+    // Jumps and landings.
+    useMocap('cmj', 'cmj', { hud: 'Dip fast, swing the arms, jump straight up' });
+    useMocap('broad-jump', 'broad', {
+      hud: 'Swing back, jump out, land soft and balanced',
+      props: () => {
+        const s = mocapPose('broad', 0);
+        const e = mocapPose('broad', 0.7);
+        return [{ type: 'tapeline', x: s.toeA[0] + 0.02 }, { type: 'tapeline', x: Math.min(e.heelA[0], e.heelB[0]) - 0.01, mark: true }];
+      },
+    });
+    useMocap('sl-hop', 'sl-hop', { hud: 'Hop and land on the same leg: hold it' });
+    {
+      const s = mocapPose('drop', 0);
+      const h = Math.max(0.05, Math.min(s.heelA[1], s.heelB[1], s.toeA[1], s.toeB[1]) - 0.0);
+      const front = Math.max(s.toeA[0], s.toeB[0]);
+      const box = () => [{ type: 'box', x0: front - 0.4, x1: front + 0.01, h }];
+      useMocap('drop-landing', 'drop', { props: box, hud: 'Step off, land on both feet, absorb' });
+    }
+    useMocap('bw-squat', 'squat', { hud: 'Sit between the heels, chest up, stand tall' });
+    useMocap('shadow-box', 'box', { hud: 'Light feet, hands up, punch and return' });
+  }
+
   // ---------- frames ----------
   const IDS = Object.keys(DEMOS);
   const VIEW_LINKS = { side: [...LINKS_A(), ...[]], front: [] };
@@ -2858,7 +3000,7 @@
     const spec = DEMOS[id];
     const out = { A: [], B: [] };
     PLANT[id] = out;
-    if (spec.view !== 'side' || NO_PLANT.has(id)) return out;
+    if (spec.view !== 'side' || NO_PLANT.has(id) || spec.mocap) return out;
     const N = 96;
     const fr = [];
     for (let i = 0; i < N; i++) fr.push(frameRaw(id, (i / N) * spec.sec));
@@ -2931,7 +3073,8 @@
       if (flipX && typeof o.x === 'number') o.x = 2 * c - o.x;
       return o;
     });
-    return { ...f, joints, z, props, mirrored: true };
+    const p3 = f.p3 ? Object.fromEntries(Object.entries(f.p3).map(([k, v]) => [swapName(k), [v[0], v[1], -v[2]]])) : null;
+    return { ...f, joints, z, p3, props, mirrored: true };
   }
   // Is this a one-sided exercise (lunge, single-leg, one arm)? The A and B limbs move differently.
   const SIDED = {};
@@ -2968,7 +3111,7 @@
     if (!spec) return null;
     let u = (t / spec.sec) % 1;
     if (u < 0) u += 1;
-    const r = spec.frame ? spec.frame(u, spec) : { p: sample(spec.keys, u) };
+    const r = spec.mocap ? spec.mocap(u) : spec.frame ? spec.frame(u, spec) : { p: sample(spec.keys, u) };
     const view = r.view || spec.view;
     const joints = r.joints || pose(r.p, view, spec.anchor);
     let props = r.props || (spec.props ? spec.props(joints, u) : spec.propsU ? spec.propsU(joints, u) : []) || [];
@@ -2981,7 +3124,7 @@
       near = near.filter((x) => !hide.has(x.join('-')));
     }
     if (r.extraLinks) near = [...near, ...r.extraLinks];
-    return { id, u, view, joints, links: near, far, props: props.map((p) => resolveProp(p, joints)), hud, seconds: spec.sec, z: r.z || null };
+    return { id, u, view, joints, links: near, far, props: props.map((p) => resolveProp(p, joints)), hud, seconds: spec.sec, z: r.z || null, p3: r.p3 || null, src: spec.src || null };
   }
   function resolveProp(p, j) {
     const o = { ...p };
@@ -3306,9 +3449,10 @@
         }
         case 'scroll': {
           // floor ticks sliding past: the figure is running on the spot
-          const off = (((pr.u * pr.sec * pr.speed) % 0.3) + 0.3) % 0.3;
+          const gap = pr.gap || 0.3;
+          const off = ((((pr.dist != null ? pr.dist : pr.u * pr.sec * pr.speed)) % gap) + gap) % gap;
           g.globalAlpha = 0.5;
-          for (let x = -3; x < 3; x += 0.3) line([x - off, -0.015], [x - off + 0.08, -0.015], c.muted, 2);
+          for (let x = -3; x < 3; x += gap) line([x - off, -0.015], [x - off + 0.08, -0.015], c.muted, 2);
           break;
         }
         case 'water':
@@ -3650,6 +3794,8 @@
           const cp = player.cp && cps.find((c) => c.key === player.cp);
           txt = cp ? `<strong>${esc(cp.label)}:</strong> ${esc(cp.text)}` : `<strong>Here:</strong> ${esc(angles(f))}`;
         } else if (on('muscles') && mus.names.length) txt = `<span class="muted">Working:</span> ${esc(mus.names.join(', '))}`;
+        // Recorded motion: credit the source (CMU asks for this).
+        if (player.playing && f.src) txt += `${txt ? '<br>' : ''}<span class="muted">Real recorded motion · CMU Motion Capture Database (mocap.cs.cmu.edu)</span>`;
         if (txt !== lastRead) read.innerHTML = lastRead = txt;
         player.raf = requestAnimationFrame(loop);
       };

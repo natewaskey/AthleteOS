@@ -128,7 +128,8 @@
     'tempo-goblet': { ref: 'hip', checks: SQUAT(45) },
     'ssb-squat': { ref: 'hip', checks: SQUAT(50) },
     'pause-squat': { ref: 'hip', checks: SQUAT(55) },
-    'bw-squat': { ref: 'hip', checks: SQUAT(50, 0.1) },
+    // Real recorded squats (motion capture): people finish with soft knees between reps, about 150-155°.
+    'bw-squat': { ref: 'hip', checks: SQUAT(50, 0.1).map((c) => (c.label === 'Stand tall' ? { ...c, min: 148 } : c)) },
     'box-squat': { ref: 'hip', checks: SQUAT(55, 0.12) },
     'goblet-box-squat': { ref: 'hip', checks: SQUAT(50, 0.12) },
     deadlift: { ref: 'hip', checks: HINGE(80, 25) },
@@ -210,7 +211,9 @@
   function kneeHyper(id, samples = 24, limit = 12) {
     const E = ED();
     const spec = E.DEMOS[id];
-    if (!spec || spec.view !== 'side') return 0;
+    // Recorded motion (mocap) is a real person's knees; the foot-direction rule below misreads a foot that
+    // points down and back during the swing, so it only judges hand-set keyframes.
+    if (!spec || spec.view !== 'side' || spec.mocap) return 0;
     let worst = 0;
     for (let i = 0; i < samples; i++) {
       const J = E.frame(id, (i / samples) * spec.sec).joints;
@@ -244,7 +247,8 @@
     const N = 96;
     const sec = spec ? spec.sec : 1;
     const plain = { seconds: sec, real: false, at: (t) => t, toT: (u) => u * sec, phase: () => 'move' };
-    if (!spec || spec.view === 'top') return (TIMING[id] = plain);
+    // Recorded motion already has a real person's timing.
+    if (!spec || spec.view === 'top' || spec.mocap) return (TIMING[id] = plain);
     // The point that travels most (hips on squats, hands on presses, head on pull-ups and hinges).
     const fr = [];
     for (let i = 0; i <= N; i++) fr.push(E.frame(id, (i / N) * sec).joints);

@@ -449,6 +449,8 @@ src/challenges-ui.js  challenge screens
 src/profile-ui.js     recruiting profile (edit, preview, export)
 src/app.js            UI controller: athlete + coach views, messaging, dialogs, charts
 vendor/mediapipe/     MediaPipe library, WebAssembly runtime and pose model (Apache-2.0)
+src/mocap-data.js     recorded motion for 21 exercise demos, from the CMU Graphics Lab Motion Capture Database
+                      (mocap.cs.cmu.edu, free for any use; built by tools/mocap/build.py)
 vendor/anthropic/     Anthropic TypeScript SDK browser bundle (MIT), loaded only when Claude is used
 src/styles.css        design tokens, light/dark themes, responsive layout
 sw.js                 offline cache

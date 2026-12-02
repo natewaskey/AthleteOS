@@ -6,10 +6,19 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.4.0',
+      date: '2026-12-02',
+      title: 'Real movement in the demos',
+      items: [
+        ['play', 'Recorded motion', 'Running, sprints, starts and stops, backpedals, shuffles, jumps, hops, landings, squats and shadow boxing now play real motion-capture recordings of people moving, instead of hand-drawn animation.'],
+        ['grid', 'New 3D body', 'The 3D view shows a smooth mannequin with real proportions, a head that shows which way the athlete faces, hands and shoes. Working muscles still light up.'],
+      ],
+    },
     {
       version: '1.3.0',
       date: '2026-12-02',

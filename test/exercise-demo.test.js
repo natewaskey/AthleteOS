@@ -45,7 +45,7 @@ test('every demo is used and renders finite joints, props and a sensible scene b
 });
 
 test('keyframed figures keep their limb lengths', () => {
-  for (const id of ['back-squat', 'rdl', 'split-squat', 'ohp', 'power-clean', 'easy-run', 'jumping-jacks']) {
+  for (const id of ['back-squat', 'rdl', 'split-squat', 'ohp', 'power-clean', 'high-knees', 'jumping-jacks']) {
     const spec = D.DEMOS[id];
     for (let k = 0; k < 12; k++) {
       const j = D.frame(id, (k / 12) * spec.sec).joints;

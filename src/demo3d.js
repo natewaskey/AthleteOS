@@ -28,6 +28,15 @@
    * Muscle-shaped figure (idea 43): each limb tapers from its top joint and carries a muscle belly
    * [where along the bone 0-1, belly length as a share of the bone, belly thickness × bone radius].
    */
+  // Mannequin limb shapes: [position along the bone 0-1, radius as a share of the widest point].
+  const LIMB_SHAPE = {
+    thigh: [[0, 0.82], [0.08, 1], [0.3, 0.98], [0.6, 0.82], [0.85, 0.64], [1, 0.6]],
+    shin: [[0, 0.78], [0.12, 0.9], [0.3, 1], [0.55, 0.8], [0.8, 0.6], [1, 0.55]],
+    ua: [[0, 0.95], [0.25, 1], [0.55, 0.92], [0.85, 0.76], [1, 0.72]],
+    fa: [[0, 0.92], [0.2, 1], [0.5, 0.86], [0.85, 0.66], [1, 0.62]],
+  };
+  // Widest radius of each part, in figure units (leg length 0.48 ≈ 0.9 m).
+  const BODY_R = { thigh: 0.05, shin: 0.035, ua: 0.03, fa: 0.025, knee: 0.03, elbow: 0.022, ankle: 0.02, delt: 0.034, hipBall: 0.042 };
   const BELLY = { thigh: [0.42, 0.62, 1.45], shin: [0.3, 0.48, 1.3], ua: [0.5, 0.62, 1.35], fa: [0.3, 0.5, 1.2] };
   const TAPER = { thigh: 0.72, shin: 0.62, ua: 0.78, fa: 0.7 };
   const JOINTS = ['kneeA', 'kneeB', 'elbowA', 'elbowB', 'ankleA', 'ankleB', 'wristA', 'wristB', 'shA', 'shB', 'hipA', 'hipB'];
@@ -242,8 +251,9 @@
         box(front ? [0, 0.003, -pr.x] : [pr.x, 0.003, 0], front ? [0.8, 0.006, 0.03] : [0.03, 0.006, 0.8], pr.mark ? 'g' : 'k');
         break;
       case 'scroll': {
-        const off = (((pr.u * pr.sec * pr.speed) % 0.3) + 0.3) % 0.3;
-        for (let x = -1.8; x < 1.8; x += 0.3) {
+        const gap = pr.gap || 0.3;
+        const off = ((((pr.dist != null ? pr.dist : pr.u * pr.sec * pr.speed)) % gap) + gap) % gap;
+        for (let x = -1.8; x < 1.8; x += gap) {
           if (front) box([0, 0.002, -(x - off)], [0.6, 0.004, 0.06], 'f');
           else box([x - off, 0.002, 0], [0.06, 0.004, 0.6], 'f');
         }
@@ -261,7 +271,8 @@
   // One 2D demo frame → everything the 3D scene needs. Returns null for top-down drills.
   function build(f) {
     if (!f || f.view === 'top' || !f.joints || !f.joints.hip) return null;
-    const P = lift(f.joints, f.view, f.z);
+    // Recorded motion carries true 3D joints (x forward, y up, z toward the camera); use them as they are.
+    const P = f.p3 ? Object.fromEntries(Object.entries(f.p3).map(([k, v]) => [k, v.slice()])) : lift(f.joints, f.view, f.z);
     // Grip width: hands go out to the bar on barbell, pull-up and dip work seen from the side.
     if (f.view !== 'front') {
       const wide = (f.props || []).find((p) => ['barbell', 'trapbar', 'pullbar', 'pulldown', 'dipbar'].includes(p.type));
@@ -452,9 +463,14 @@
 
       const mat = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1, ...o });
       const M = { A: mat(ice), B: mat(iceFar), trunk: mat(ice), w: mat(accent, { emissive: accent, emissiveIntensity: 0.15 }), k: mat(kit, { roughness: 0.7 }), g: mat(band), f: mat(fx, { roughness: 1 }), water: mat(new T.Color('#3b8fd8'), { transparent: true, opacity: 0.22, depthWrite: false }), glass: mat(kit, { transparent: true, opacity: 0.32, depthWrite: false }), lvl1: mat(new T.Color(cssVar('--mild', '#e7b416')), { emissive: new T.Color(cssVar('--mild', '#e7b416')), emissiveIntensity: 0.6 }), lvl2: mat(new T.Color(cssVar('--sore', '#f07c1f')), { emissive: new T.Color(cssVar('--sore', '#f07c1f')), emissiveIntensity: 0.7 }), lvl3: mat(new T.Color(cssVar('--pain', '#d63a3a')), { emissive: new T.Color(cssVar('--pain', '#d63a3a')), emissiveIntensity: 0.9 }), ring: mat(new T.Color('#ffffff'), { transparent: true, opacity: 0.25, depthWrite: false }), ghost: mat(new T.Color(cssVar('--cyan', '#22d3ee')), { transparent: true, opacity: 0.35, depthWrite: false, emissive: new T.Color(cssVar('--cyan', '#22d3ee')), emissiveIntensity: 0.4 }), heat: mat(new T.Color('#ff3b3b'), { emissive: new T.Color('#ff2a2a'), emissiveIntensity: 0.8 }), work: mat(accent, { emissive: accent, emissiveIntensity: 0.4, roughness: 0.35 }) };
-      const G = { cyl: new T.CylinderGeometry(1, 1, 1, 18, 1), tap: new T.CylinderGeometry(0.7, 1, 1, 18, 1), sph: new T.SphereGeometry(1, 24, 16), box: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(1, 1, 18) };
-      const pools = { cyl: [], tap: [], sph: [], box: [], cone: [] };
-      const used = { cyl: 0, tap: 0, sph: 0, box: 0, cone: 0 };
+      // Smooth limb shapes (radius along the bone, joint at y = 0 to joint at y = 1), turned on a lathe.
+      const lathe = (prof) => new T.LatheGeometry(prof.map(([y, r]) => new T.Vector2(r, y)), 20);
+      const G = {
+        cyl: new T.CylinderGeometry(1, 1, 1, 18, 1), tap: new T.CylinderGeometry(0.7, 1, 1, 18, 1), sph: new T.SphereGeometry(1, 24, 16), box: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(1, 1, 18),
+        thigh: lathe(LIMB_SHAPE.thigh), shin: lathe(LIMB_SHAPE.shin), ua: lathe(LIMB_SHAPE.ua), fa: lathe(LIMB_SHAPE.fa),
+      };
+      const pools = { cyl: [], tap: [], sph: [], box: [], cone: [], thigh: [], shin: [], ua: [], fa: [] };
+      const used = { cyl: 0, tap: 0, sph: 0, box: 0, cone: 0, thigh: 0, shin: 0, ua: 0, fa: 0 };
       function take(kind, material) {
         let m = pools[kind][used[kind]];
         if (!m) {
@@ -528,6 +544,94 @@
         m.quaternion.setFromRotationMatrix(mx);
       }
 
+      // A limb from a lathe shape: placed at joint a, stretched to joint b, R = widest radius.
+      function shaped(kind, a, b, R, material) {
+        va.set(...a);
+        vb.set(...b);
+        dirv.subVectors(vb, va);
+        const len = dirv.length();
+        if (len < 1e-6) return;
+        const m = take(kind, material);
+        m.position.copy(va);
+        m.scale.set(R, len, R);
+        m.quaternion.setFromUnitVectors(up, dirv.normalize());
+      }
+      // Ellipsoid centred at c with radii r3 = [forward, along the axis, sideways], axis = unit vector.
+      function ellipsoid(c, axis, side, r3, material) {
+        ay.set(...axis).normalize();
+        az.set(...side);
+        az.addScaledVector(ay, -az.dot(ay));
+        if (az.lengthSq() < 1e-9) az.set(0, 0, 1);
+        az.normalize();
+        ax.crossVectors(ay, az);
+        mx.makeBasis(ax, ay, az);
+        const m = take('sph', material);
+        m.position.set(...c);
+        m.scale.set(...r3);
+        m.quaternion.setFromRotationMatrix(mx);
+      }
+      /*
+       * Mannequin body: smooth limbs with real proportions (thigh, calf, upper arm and forearm shapes), joints the
+       * same width as the limbs so they blend, a chest, waist and pelvis that turn with the shoulders and hips,
+       * a neck, an oval head with a small nose so you can tell which way the athlete faces, hands and shoes.
+       * Working muscles light up when the Muscles toggle is on.
+       */
+      function mannequin(P, wm, hot) {
+        const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        const mixv = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        const R = BODY_R;
+        for (const s of ['A', 'B']) {
+          const tone = M[s] || M.A;
+          const j = (k) => P[k + s];
+          const hotM = (k, m) => (hot[k + s] ? M.heat : m);
+          if (j('hip') && j('knee')) shaped('thigh', j('hip'), j('knee'), R.thigh, wm('thigh' + s, tone));
+          if (j('knee') && j('ankle')) shaped('shin', j('knee'), j('ankle'), R.shin, wm('shin' + s, tone));
+          if (j('sh') && j('elbow')) shaped('ua', j('sh'), j('elbow'), R.ua, wm('ua' + s, tone));
+          if (j('elbow') && j('wrist')) shaped('fa', j('elbow'), j('wrist'), R.fa, wm('fa' + s, tone));
+          if (j('knee')) ball(j('knee'), R.knee, hotM('knee', tone));
+          if (j('elbow')) ball(j('elbow'), R.elbow, hotM('elbow', tone));
+          if (j('ankle')) ball(j('ankle'), R.ankle, hotM('ankle', tone));
+          if (j('sh')) ball(j('sh'), R.delt, hotM('sh', wm('chest', tone)));
+          if (j('hip')) ball(j('hip'), R.hipBall, hotM('hip', tone));
+          // shoe: heel to toe, a little flat
+          if (j('heel') && j('toe')) {
+            const f = sub(j('toe'), j('heel'));
+            const L = Math.hypot(...f) || 1;
+            ellipsoid(mixv(j('heel'), j('toe'), 0.5), f, [0, 1, 0], [0.016, L / 2 + 0.006, 0.021], M.k);
+          }
+          // hand: a small paddle past the wrist
+          if (j('wrist') && j('elbow')) {
+            const d = sub(j('wrist'), j('elbow'));
+            const L = Math.hypot(...d) || 1;
+            const c = [j('wrist')[0] + (d[0] / L) * 0.035, j('wrist')[1] + (d[1] / L) * 0.035, j('wrist')[2] + (d[2] / L) * 0.035];
+            ellipsoid(c, d, [0, 0, 1], [0.014, 0.042, 0.024], hotM('wrist', tone));
+          }
+        }
+        // trunk: pelvis, waist, chest, all oriented hip -> neck and across the hips / shoulders
+        const axis = sub(P.neck, P.hip);
+        const tl = Math.hypot(...axis) / 0.29;
+        const hipSide = P.hipA && P.hipB ? sub(P.hipA, P.hipB) : [0, 0, 1];
+        const shSide = P.shA && P.shB ? sub(P.shA, P.shB) : hipSide;
+        const midSide = mixv(hipSide, shSide, 0.5);
+        const glute = (wm('gluteA', null) || wm('gluteB', null)) ? M.work : M.trunk;
+        ellipsoid(mixv(P.hip, P.neck, 0.04), axis, hipSide, [0.068, 0.075 * tl, 0.105], glute);
+        ellipsoid(mixv(P.hip, P.neck, 0.4), axis, midSide, [0.06, 0.1 * tl, 0.088], wm('core', M.trunk));
+        ellipsoid(mixv(P.hip, P.neck, 0.74), axis, shSide, [0.075, 0.115 * tl, 0.118], wm('chest', M.trunk));
+        // neck and head
+        const hd = P.head;
+        if (hd) {
+          const nb = mixv(P.hip, P.neck, 0.97);
+          const hv = sub(hd, nb);
+          const hl = Math.hypot(...hv) || 1;
+          const nt = [nb[0] + (hv[0] / hl) * 0.05, nb[1] + (hv[1] / hl) * 0.05, nb[2] + (hv[2] / hl) * 0.05];
+          capsule(nb, nt, 0.025, M.trunk);
+          ellipsoid(hd, hv, shSide, [0.056, 0.066, 0.05], M.trunk);
+          // nose: forward of the face (forward = up x side)
+          ax.crossVectors(ay.set(...hv).normalize(), az.set(...shSide).normalize());
+          ball([hd[0] + ax.x * 0.055, hd[1] + ax.y * 0.055 - 0.006, hd[2] + ax.z * 0.055], 0.011, M.trunk);
+        }
+      }
+
       // camera: orbit around a target
       const orbit = { yaw: 0.5, pitch: 0.2, dist: 3, target: new T.Vector3(0, 0.55, 0), auto, goal: null };
       function place() {
@@ -599,18 +703,12 @@
           const work = s.work || {};
           const wm = (part, base) => (work[part] >= 0.3 ? M.work : base);
           M.work.emissiveIntensity = 0.12 + 0.75 * (s.effort ?? 0.5);
-          if (figure && s.P.neck && s.P.hip) {
-            for (const g of s.segs) {
-              const base = g.tone === 'trunk' ? M.trunk : M[g.tone] || M.A;
-              if (g.part && TAPER[g.part.replace(/[AB]$/, '')]) limb(g, base, wm(g.part, base));
-              else if (g.part === 'core') capsule(g.a, g.b, g.r * 0.95, wm('core', base));
-              else capsule(g.a, g.b, g.r, base);
-            }
-            trunkShape(s.P, 0.72, 'sh', [0.085, 0.12, 0.15], wm('chest', M.trunk));
-            trunkShape(s.P, 0.06, 'hip', [0.085, 0.085, 0.13], work.gluteA >= 0.3 || work.gluteB >= 0.3 ? M.work : M.trunk);
-          } else for (const g of s.segs) capsule(g.a, g.b, g.r, g.tone === 'trunk' ? M.trunk : M[g.tone] || M.A);
-          for (const b of s.balls) ball(b.c, b.r, hot[b.name] ? M.heat : M[b.tone] || M.A);
-          if (s.head && s.head.c) ball(s.head.c, s.head.r, M.trunk);
+          if (figure && s.P.neck && s.P.hip) mannequin(s.P, wm, hot);
+          else {
+            for (const g of s.segs) capsule(g.a, g.b, g.r, g.tone === 'trunk' ? M.trunk : M[g.tone] || M.A);
+            for (const b of s.balls) ball(b.c, b.r, hot[b.name] ? M.heat : M[b.tone] || M.A);
+            if (s.head && s.head.c) ball(s.head.c, s.head.r, M.trunk);
+          }
           for (const p of s.prims) {
             const material = M[p.tone] || M.k;
             if (p.kind === 'cyl') capsule(p.a, p.b, p.r, material, p.cap !== false);
