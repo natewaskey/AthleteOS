@@ -3689,3 +3689,4 @@ dialog > .dialog-actions:last-child, dialog > form > .dialog-actions:last-child,
 }
 /* Long labels squeezed checkboxes and radios down to a dot (e.g. the health consent box on the age step). */
 label.check > input[type='checkbox'], label.check > input[type='radio'] { flex: 0 0 auto; }
+.chat-pane { scroll-margin-top: calc(96px + env(safe-area-inset-top)); }

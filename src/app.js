@@ -1765,6 +1765,11 @@
     const swap = () => {
       render();
       window.scrollTo(0, 0);
+      // Phones: an opened conversation sits below the inbox cards, so bring it into view.
+      if (ui.tab === 'messages' && ui.id && window.matchMedia('(max-width: 860px)').matches) {
+        const pane = $('#view .chat-pane');
+        if (pane) pane.scrollIntoView({ block: 'start' });
+      }
       if (changed && M) M.enter($('#view'));
     };
     if (changed && M) M.transition(swap);
