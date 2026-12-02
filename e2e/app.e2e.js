@@ -192,6 +192,12 @@ test('form checker: review queue, rep timeline, printable report, fast mode sett
   await page.waitForSelector('#form-detail .score-card', { timeout: 15000 });
   const body = await text(page);
   assert.match(body, /Rep by rep/i, 'rep timeline shows');
+  // One top fix leads, with a button that jumps to the rep that shows it.
+  if (await page.locator('.top-fix').count()) {
+    assert.match(await page.locator('.top-fix').innerText(), /Fix this first/i);
+    const show = page.locator('.top-fix [data-form-action=show-fix]');
+    if (await show.count()) await show.click();
+  }
   const [popup] = await Promise.all([context.waitForEvent('page'), page.click('[data-form-action=report]')]);
   await popup.waitForLoadState();
   assert.match(await popup.content(), /Form report/);

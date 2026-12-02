@@ -240,6 +240,8 @@
    * Moves with little up-and-down travel (runs, carries, stretches) keep their normal timing.
    */
   const TIMING = {};
+  // Demos switch to recorded motion once it loads (exercise-demo.js loadMocap): measure them again.
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('motiq:mocap', () => { for (const k of Object.keys(TIMING)) delete TIMING[k]; });
   function timing(id) {
     if (TIMING[id]) return TIMING[id];
     const E = ED();

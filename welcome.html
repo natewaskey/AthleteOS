@@ -127,6 +127,50 @@ form.join button { justify-self: start; }
 .form-msg { grid-column: 1 / -1; font-size: 15px; min-height: 1.4em; }
 .form-msg.ok { color: var(--good); } .form-msg.err { color: var(--warn); }
 
+/* audience tabs */
+.tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); margin-top: 26px; flex-wrap: wrap; }
+.tabs button { font: 600 15px var(--sans); color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: #061018; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.tabpanel { margin-top: 22px; }
+.tabpanel[hidden] { display: none; }
+.who-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.who-grid .card h3 { display: flex; gap: 10px; align-items: center; }
+.who-grid .card h3 svg { width: 22px; height: 22px; flex: none; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* real motion */
+.motion-stage { position: relative; border-radius: 26px; border: 1px solid var(--line); background: radial-gradient(60% 60% at 50% 40%, rgba(127,232,255,.10), transparent 70%), rgba(255,255,255,.03); overflow: hidden; aspect-ratio: 16 / 10; }
+.motion-stage [hidden] { display: none !important; }
+.motion-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.motion-stage .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font: 500 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.motion-stage .cap { position: absolute; left: 16px; bottom: 14px; right: 16px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font: 500 12px var(--mono); letter-spacing: .06em; color: var(--muted); pointer-events: none; }
+.motion-stage .cap b { color: var(--ink); font-weight: 600; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.chips button { font: 500 14.5px var(--sans); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 15px; cursor: pointer; }
+.chips button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; color: var(--accent); }
+
+/* sports */
+.sport-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 30px; }
+.sport-groups h3 { font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
+.sport-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.sport-list span { font-size: 14.5px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.sport-list span.pos { border-color: rgba(127,232,255,.45); }
+.sport-list span.pos::after { content: " · positions"; color: var(--accent); font-size: 12px; }
+
+/* safety */
+.safe-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 30px; }
+.safe-grid .card svg { width: 28px; height: 28px; stroke: var(--good); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 10px; }
+
+/* about */
+.about { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 48px; align-items: center; }
+.founder { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.founder .pic { width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; font: italic 700 72px var(--num); color: #061018; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 0 6px rgba(255,255,255,.06), 0 30px 60px -24px rgba(127,232,255,.55); overflow: hidden; }
+.founder .pic img { width: 100%; height: 100%; object-fit: cover; }
+.founder small { color: var(--muted); font-size: 14px; }
+.values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
+.values div { padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 15px; }
+.values b { display: block; font-weight: 600; }
+.values span { color: var(--muted); font-size: 14px; }
+
 footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 
 @media (max-width: 900px) {
@@ -135,7 +179,9 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
   .hero, .split, .beta-box { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .split.flip > :first-child { order: 0; }
   .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 22px; }
-  .steps, .clips, .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .steps, .clips, .grid3, .who-grid, .sport-groups, .safe-grid, .values { grid-template-columns: minmax(0, 1fr); }
+  .about { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .motion-stage { aspect-ratio: 4 / 5; }
   .clips { gap: 44px; }
   section { padding-block: 64px; }
 }
@@ -146,7 +192,7 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="welcome.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22 L11 10 L16 18 L21 8 L28 22"/></svg>Motiq <span class="beta">Beta</span></a>
-  <nav class="links" aria-label="Sections"><a href="#builder">Program builder</a><a href="#form">Form checker</a><a href="#coaches">Coaches</a><a href="#science">Science</a><a href="#demo">Demo</a><a href="#faq">FAQ</a></nav>
+  <nav class="links" aria-label="Sections"><a href="#builder">Program builder</a><a href="#form">Form checker</a><a href="#coaches">Coaches</a><a href="#safety">Safety</a><a href="#about">About</a><a href="#faq">FAQ</a></nav>
   <a class="btn sm" href="./?start">Open the app</a>
 </div></header>
 
@@ -170,6 +216,44 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
   <div class="stat"><b>50+</b><span>Sports and activities</span></div>
   <div class="stat"><b>$0</b><span>For athletes</span></div>
 </div>
+
+<section id="who">
+  <div class="eyebrow">Made for</div>
+  <h2>Athletes, coaches <b>and parents</b></h2>
+  <p class="sub">One app, three views. Pick yours.</p>
+  <div class="tabs" role="tablist" aria-label="Who it’s for">
+    <button role="tab" id="t-ath" aria-controls="p-ath" aria-selected="true">Athletes</button>
+    <button role="tab" id="t-coa" aria-controls="p-coa" aria-selected="false" tabindex="-1">Coaches</button>
+    <button role="tab" id="t-par" aria-controls="p-par" aria-selected="false" tabindex="-1">Parents</button>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="p-ath" aria-labelledby="t-ath">
+    <div class="who-grid">
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>A plan that fits you</h3><p>Built around your sport, position, schedule, equipment and how training has been going. It adjusts each day to sleep and soreness.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3"/></svg>Check your own form</h3><p>Film a set with your phone and get the one fix that matters, with a drill and a re-check.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>See yourself improve</h3><p>Jumps, sprints, maxes and form scores over time, with personal records called out.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>Stay healthy</h3><p>Your whole body at a glance, so a sore spot gets attention before it turns into an injury.</p></div>
+    </div>
+    <div class="cta"><a class="btn primary" href="./?start">Start free</a></div>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="p-coa" aria-labelledby="t-coa" hidden>
+    <div class="who-grid">
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c1-3.5 3.3-5 6-5s5 1.5 6 5M14 15.5c1-.4 2-.5 3-.5 2.3 0 4 1.3 5 4"/></svg>Program the whole team at once</h3><p>One program, fitted automatically to every athlete’s maxes, level and position.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Know who needs you</h3><p>Readiness, flags and missed sessions first thing, plus form checks to review with bad reps already marked.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Testing day made easy</h3><p>Jumps, sprints and mobility tests with the phone camera, norms and progress for everyone.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/></svg>Data you can use</h3><p>Export the team to Excel or a live Google Sheet whenever you need it.</p></div>
+    </div>
+    <div class="cta"><a class="btn primary" href="#beta">Join the coach beta</a></div>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="p-par" aria-labelledby="t-par" hidden>
+    <div class="who-grid">
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>You stay in control</h3><p>Athletes under 18 need a parent’s OK before a coach sees health details like soreness or sleep. Under 13s use an account a parent sets up.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>Safe training for young athletes</h3><p>Loads, jump counts and rest follow published youth guidelines, and every program is checked against them.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>No ads, ever</h3><p>Motiq is free for athletes and never sells data or shows ads.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Download or delete anytime</h3><p>Everything an athlete has logged can be downloaded or deleted from Settings.</p></div>
+    </div>
+    <div class="cta"><a class="btn" href="#safety">How we keep athletes safe</a></div>
+  </div>
+</section>
 
 <section id="body">
   <div class="split">
@@ -209,6 +293,18 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
   </div>
 </section>
 
+<section id="sports">
+  <div class="eyebrow">Every sport</div>
+  <h2>Built for <b>your sport</b></h2>
+  <p class="sub">Motiq knows what each sport asks of the body: the speed, the jumps, the change of direction, the throwing arm. Team sports get programs by position.</p>
+  <div class="sport-groups">
+    <div class="card"><h3>Team sports</h3><div class="sport-list"><span class="pos">Football</span><span class="pos">Soccer</span><span class="pos">Basketball</span><span class="pos">Baseball</span><span class="pos">Softball</span><span class="pos">Volleyball</span><span class="pos">Lacrosse</span><span class="pos">Ice hockey</span><span class="pos">Field hockey</span><span class="pos">Rugby</span><span class="pos">Water polo</span></div></div>
+    <div class="card"><h3>Speed, power and endurance</h3><div class="sport-list"><span class="pos">Track and field</span><span>Sprints</span><span>Running</span><span>Trail running</span><span>Swimming</span><span>Open water</span><span>Cycling</span><span>Rowing</span><span>Skiing</span></div></div>
+    <div class="card"><h3>Skill, court and combat</h3><div class="sport-list"><span>Tennis</span><span>Pickleball</span><span>Golf</span><span>Wrestling</span><span>Boxing</span><span>Martial arts</span><span>Gymnastics</span><span>Cheer</span><span>Dance</span><span>Climbing</span><span>Surfing</span><span>Skating</span></div></div>
+  </div>
+  <p class="note">Plus strength, conditioning, CrossFit, mobility, yoga and rehab, more than 50 in all.</p>
+</section>
+
 <section id="form">
   <div class="split flip">
     <div>
@@ -223,6 +319,27 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
       </div>
     </div>
     <div style="display:grid;justify-items:center"><div class="phone"><video autoplay muted loop playsinline preload="none" poster="site/media/form.jpg" aria-label="A squat form check replaying in slow motion with the skeleton and target figure"><source src="site/media/form.mp4" type="video/mp4" /></video></div></div>
+  </div>
+</section>
+
+<section id="motion">
+  <div class="split">
+    <div>
+      <div class="eyebrow">Real movement</div>
+      <h2>Demos recorded from <b>real athletes</b></h2>
+      <p class="sub">Every exercise comes with a demo you can spin in 3D and slow down. Sprints, starts, jumps, landings and more now play motion-capture recordings of people moving, so you see real technique, not a cartoon.</p>
+      <div class="chips" role="group" aria-label="Pick a movement">
+        <button type="button" data-mid="flying" aria-pressed="true">Sprint</button>
+        <button type="button" data-mid="accel" aria-pressed="false">Acceleration</button>
+        <button type="button" data-mid="broad-jump" aria-pressed="false">Broad jump</button>
+        <button type="button" data-mid="cmj" aria-pressed="false">Vertical jump</button>
+        <button type="button" data-mid="shuffle" aria-pressed="false">Shuffle</button>
+        <button type="button" data-mid="bw-squat" aria-pressed="false">Squat</button>
+      </div>
+      <p class="note">Drag the figure to turn it. Motion: CMU Graphics Lab Motion Capture Database.</p>
+    </div>
+    <div class="motion-stage" id="motion-stage"><div class="ph">Loading motion…</div><canvas id="motion-3d" aria-label="A 3D figure running, recorded from a real athlete" role="img" hidden></canvas><canvas id="motion-2d" aria-hidden="true" hidden></canvas>
+      <div class="cap"><span><b id="motion-name">Sprint</b></span><span>Real recorded motion</span></div></div>
   </div>
 </section>
 
@@ -262,6 +379,20 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
   </div>
 </section>
 
+<section id="safety">
+  <div class="eyebrow">Safety and privacy</div>
+  <h2>Built for young athletes, <b>with parents in the loop</b></h2>
+  <p class="sub">Many Motiq athletes are in high school or younger, so privacy and safety are the default, not a setting.</p>
+  <div class="safe-grid">
+    <div class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><h3>Parent consent</h3><p>Under-18s need a parent’s OK before a coach sees health details. A parent links with a code and can change their mind anytime.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><h3>Video stays on the phone</h3><p>Form checks run on the device. A clip only leaves the phone if the athlete chooses to send it to their coach.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><h3>No ads, no data selling</h3><p>We don’t sell data, show ads or share it with advertisers. Athletes are free because coaches and schools pay, not because athletes are the product.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><h3>Coaches see only what they need</h3><p>Coaches see training, tests and form. Health details like sleep, soreness and pain need the athlete’s, or a parent’s, OK first.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3>Ages handled properly</h3><p>Athletes 13 and older can make their own account. Younger athletes use one a parent sets up, as the law requires.</p></div>
+    <div class="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><h3>Your data, your call</h3><p>Download everything or delete the account from Settings at any time. <a href="privacy.html">Read the privacy policy</a>.</p></div>
+  </div>
+</section>
+
 <section id="pricing">
   <div class="eyebrow">Pricing</div>
   <h2>Free during the beta. <b>Athletes are always free.</b></h2>
@@ -269,6 +400,27 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
     <div class="card"><h3>Athlete</h3><div class="price">Free</div><p>Program builder, form checker, logging, recovery and progress.</p></div>
     <div class="card"><h3>Team</h3><div class="price">$40<small> / month</small></div><p>Up to 40 athletes, command center, review queue, testing reports and exports. Or $300 per season.</p></div>
     <div class="card"><h3>School or club</h3><div class="price">$1,500<small> / year and up</small></div><p>Every team, the school view across teams, and priority help.</p></div>
+  </div>
+</section>
+
+<section id="about">
+  <div class="about">
+    <div class="founder">
+      <div class="pic" aria-hidden="true">N</div>
+      <div><h3 style="margin:0">Nate</h3><small>Founder and coach · Nevada</small></div>
+    </div>
+    <div>
+      <div class="eyebrow">About Motiq</div>
+      <h2>Built by a coach, <b>tested by athletes</b></h2>
+      <p class="sub">I’m Nate, and I coach athletes. I built Motiq because the tools I wanted for my team were spread across too many apps, cost too much for a high school budget, or didn’t show where their advice came from. Motiq puts programming, form checks, testing and recovery in one place, and every athlete on my team helps test it before you see it.</p>
+      <div class="values">
+        <div><b>Athletes are always free</b><span>Coaches and schools pay, never athletes.</span></div>
+        <div><b>Science you can check</b><span>Every exercise and rule shows its source.</span></div>
+        <div><b>Privacy first</b><span>No ads, no data selling, parents in the loop.</span></div>
+        <div><b>Built with real teams</b><span>New features are tested with athletes first.</span></div>
+      </div>
+      <p class="note">Questions, ideas or a team that wants in? Email <a href="mailto:waskey@toptierwins.com">waskey@toptierwins.com</a>.</p>
+    </div>
   </div>
 </section>
 
@@ -307,7 +459,7 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
 </section>
 </main>
 
-<div class="wrap"><footer><span>© 2026 Motiq. All rights reserved.</span><span><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="./?start">Open the app</a></span></footer></div>
+<div class="wrap"><footer><span>© 2026 Motiq. All rights reserved.</span><span><a href="#about">About</a> · <a href="#safety">Safety</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="./?start">Open the app</a></span></footer></div>
 
 <script src="src/cloud-config.js"></script>
 <script>
@@ -333,6 +485,73 @@ footer { padding-block: 34px 56px; color: var(--muted); font-size: 14px; border-
   if (!still && 'IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (es) { es.forEach(function (x) { var v = x.target; if (x.isIntersecting) { if (v.preload === 'none') v.preload = 'auto'; var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); }); }, { threshold: 0.25 });
     vids.forEach(function (v) { io.observe(v); });
+  }
+
+  // Audience tabs (athletes / coaches / parents), with arrow keys.
+  var tabs = [].slice.call(document.querySelectorAll('#who [role=tab]'));
+  function pick(t, focus) {
+    tabs.forEach(function (b) {
+      var on = b === t;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) t.focus();
+  }
+  tabs.forEach(function (b, i) {
+    b.addEventListener('click', function () { pick(b); });
+    b.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pick(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length], true); }
+    });
+  });
+
+  // Real-motion demo: the app's own demo player, loaded only when this section comes near the screen.
+  var stage = document.getElementById('motion-stage');
+  if (stage) {
+    var mid = 'flying', started = false;
+    var c3 = document.getElementById('motion-3d'), c2 = document.getElementById('motion-2d'), ph = stage.querySelector('.ph');
+    var chips = [].slice.call(document.querySelectorAll('#motion [data-mid]'));
+    var load = function (src) { return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); };
+    var view = null, t0 = performance.now(), visible = false;
+    function frameIt() {
+      var D3 = window.Demo3D;
+      if (view && D3 && D3.fit) { var fit = D3.fit(mid); if (fit) view.frameTo(fit.c, fit.size); }
+    }
+    function tick(now) {
+      if (visible) {
+        var ED = window.ExerciseDemo, spec = ED && ED.DEMOS[mid];
+        if (spec) {
+          var f = ED.frame(mid, ((now - t0) / 1000) % spec.sec);
+          if (view) view.show(window.Demo3D.build(f)); else ED.draw(c2, f, { big: true });
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+    function start() {
+      if (started) return;
+      started = true;
+      document.documentElement.dataset.theme = 'dark';
+      load('src/mocap-data.js').then(function () { return load('src/exercise-demo.js'); }).then(function () { return load('src/demo3d.js'); }).then(function () {
+        window.__motionMode = 'pending';
+        var D3 = window.Demo3D;
+        var go3d = D3 && D3.supported && D3.supported();
+        return (go3d ? D3.load().then(function () { view = D3.viewer(c3, { figure: true, auto: !still }); c3.hidden = false; frameIt(); window.__motionMode = '3d'; }) : Promise.reject()).catch(function () {
+          view = null; c2.hidden = false; window.__motionMode = '2d';
+          stage.style.setProperty('--surface-2', 'transparent'); stage.style.setProperty('--text', '#eaf0ff'); stage.style.setProperty('--muted', '#8d98bd'); stage.style.setProperty('--border', 'rgba(255,255,255,.25)');
+        });
+      }).then(function () { ph.hidden = true; requestAnimationFrame(tick); }).catch(function () { ph.textContent = 'Open the app to see the demos'; });
+    }
+    chips.forEach(function (b) {
+      b.addEventListener('click', function () {
+        mid = b.getAttribute('data-mid'); t0 = performance.now();
+        chips.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        document.getElementById('motion-name').textContent = b.textContent;
+        frameIt();
+      });
+    });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) { es.forEach(function (x) { visible = x.isIntersecting; if (visible) start(); }); }, { rootMargin: '400px 0px' }).observe(stage);
+    } else { visible = true; start(); }
   }
 
   // Beta sign-up goes to the waitlist table through join_waitlist().
