@@ -508,3 +508,18 @@ test('admin page: only for the admin, and the support view asks why', async () =
     await context.close();
   }
 });
+
+test('admin account sees "You’re an admin" on the start screen', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+  await context.addInitScript((v) => localStorage.getItem('athleteos:cloud') || localStorage.setItem('athleteos:cloud', v), signedIn());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fakeCloud(page, { my_access: { invite_only: true, allowed: true }, is_admin: true, memberships: [] });
+  await page.goto(base + '?start');
+  await page.waitForSelector('.admin-note');
+  assert.match(await text(page), /You’re an admin/);
+  assert.ok(await page.locator('[data-cloud=start-coach]').count(), 'admin can set up a team');
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
