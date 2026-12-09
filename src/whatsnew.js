@@ -6,10 +6,22 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.8.0',
+      date: '2026-12-09',
+      title: 'Team plans and a plan library',
+      items: [
+        ['users', 'One plan for the whole team', 'Coaches build a plan once for the team or for groups. Edit it once and every athlete’s upcoming sessions update, each scaled to the athlete: their maxes, level, age limits, injuries and equipment.'],
+        ['grid', 'Week board and weight-room mode', 'Drag a session to another day for the whole team. Put today’s session on a tablet or TV with every athlete’s loads, and athletes tap their name to log.'],
+        ['target', 'Plan library', 'About 50 ready-made plans for speed, strength, power, mobility, conditioning, in-season, off-season, return to play and more. Mix up to three emphases, filter, compare, and save your own version.'],
+        ['bolt', 'Quick survey', 'About 8 taps builds three versions of a plan to pick from, with the reason behind each choice. Re-take it when the season starts or something changes.'],
+        ['check', 'Season planner', 'Lay out off-season, pre-season, in-season and post-season, drop plans into each, and Motiq runs them back to back.'],
+      ],
+    },
     {
       version: '1.7.0',
       date: '2026-12-03',

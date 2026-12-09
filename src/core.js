@@ -1372,6 +1372,11 @@
       ...(input.warmupOriginal && typeof input.warmupOriginal === 'object' && Array.isArray(input.warmupOriginal.items) ? { warmupOriginal: normalizePlanBlock(input.warmupOriginal) } : {}),
       ...(input.warmupInfo && typeof input.warmupInfo === 'object' ? { warmupInfo: { dropped: (input.warmupInfo.dropped || []).map(String).slice(0, 20), added: (input.warmupInfo.added || []).map(String).slice(0, 30), prevention: !!input.warmupInfo.prevention } } : {}),
       ...(input.warmupOnly ? { warmupOnly: true } : {}),
+      // Team plans (teamplan.js): which plan and group track made it, its week/day slot, and a fingerprint of the
+      // work as made, so a session changed by hand for one athlete is kept when the plan is synced again.
+      ...(input.teamPlanId ? { teamPlanId: String(input.teamPlanId).slice(0, 60), trackId: String(input.trackId || '').slice(0, 40), slot: String(input.slot || '').slice(0, 12) } : {}),
+      ...(input.genHash ? { genHash: String(input.genHash).slice(0, 40) } : {}),
+      ...(input.onRamp ? { onRamp: true } : {}),
     };
   }
 
@@ -1522,6 +1527,10 @@
       brand: { color: '', logo: '' }, // team color and logo set by the coach
       announcements: [],
       science: normalizeScience(),
+      teamPlans: [],
+      planLibrary: [],
+      seasonPlans: [],
+      planAnswers: [],
     };
   }
 
@@ -1797,6 +1806,10 @@
         // Team quick start (idea 22): the team's main sport; empty until a coach picks one.
         ...(SPORT_INFO[raw.team?.sport] ? { sport: raw.team.sport } : {}),
         // Test group mode (ideas 23, 26): weekly feedback questions and pilot stats while it's on.
+        // Favorite built-in plans in the plan library (planlib.js).
+        ...(Array.isArray(raw.team?.planFavorites) ? { planFavorites: raw.team.planFavorites.map(String).slice(0, 100) } : {}),
+        // Saved quick-survey answers for the team (survey.js idea 26).
+        ...(raw.team?.planProfile && typeof raw.team.planProfile === 'object' ? { planProfile: JSON.parse(JSON.stringify(raw.team.planProfile)) } : {}),
         ...(raw.team?.pilot && typeof raw.team.pilot === 'object' ? { pilot: { on: !!raw.team.pilot.on, start: /^\d{4}-\d{2}-\d{2}$/.test(raw.team.pilot.start || '') ? raw.team.pilot.start : null, end: /^\d{4}-\d{2}-\d{2}$/.test(raw.team.pilot.end || '') ? raw.team.pilot.end : null } } : {}),
       },
       ai: { enabled: !!raw.ai?.enabled, fallbacks: raw.ai?.fallbacks !== false },
@@ -1811,6 +1824,11 @@
       announcements: objList(raw.announcements, 500),
       // Science review records, reference programs and reference-device sessions (science-review.js).
       science: normalizeScience(raw.science),
+      // Team plans, the team's plan library, season plans and quick-survey answers (teamplan.js, planlib.js, survey.js).
+      teamPlans: objList(raw.teamPlans, 200),
+      planLibrary: objList(raw.planLibrary, 300),
+      seasonPlans: objList(raw.seasonPlans, 20),
+      planAnswers: (Array.isArray(raw.planAnswers) ? raw.planAnswers.filter((x) => x && typeof x === 'object' && x.id) : []).filter((x) => !x.athleteId || ids.has(x.athleteId)).slice(-2000),
     };
   }
 

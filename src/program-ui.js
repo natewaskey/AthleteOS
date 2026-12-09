@@ -422,7 +422,19 @@
 
   // ---------- preview / saved program ----------
 
+  // A saved program that team plans use: say who it reaches, so the coach knows edits go to everyone.
+  function teamPlanBanner(p, saved) {
+    const TPU = root.TeamPlanUI;
+    if (!saved || !TPU || ctx.role() !== 'coach') return '';
+    const using = TPU.plansUsing(p.id);
+    if (!using.length) return '';
+    const n = new Set(ctx.state().assignments.filter((x) => using.some((u) => u.id === x.teamPlanId) && x.date >= today()).map((x) => x.athleteId)).size;
+    return `<div class="banner info-banner">👥 Used by ${using.map((u) => `<button class="link-btn" data-tab-link-id="team:${u.id}">${esc(u.name)}</button>`).join(', ')}. Save changes and ${n} athlete${n === 1 ? '’s' : 's’'} upcoming sessions update; started and logged sessions stay. ${lockedTypes(p).length ? 'Blocks marked 🔒 belong to another coach.' : ''}</div>`;
+  }
+  const lockedTypes = (p) => (root.TeamPlanUI && ctx.role() === 'coach' && p && p.id ? root.TeamPlanUI.lockedTypes(p.id) : []);
+
   function programHTML(p, saved) {
+    const locked = lockedTypes(p);
     const built = justBuilt;
     if (built) setTimeout(() => (justBuilt = false), 0);
     const coach = ctx.role() === 'coach';
@@ -440,10 +452,14 @@
           ${saved && BP() ? '<button class="btn" data-prog-action="share-code">Share code</button>' : ''}
           ${saved && BP() && ctx.state().assignments.some((x) => x.programId === p.id) ? '<button class="btn" data-prog-action="report-card">Report card</button>' : ''}
           ${saved && coach && root.ScienceReviewUI ? '<button class="btn" data-srv="golden" title="Use this program as the reference the builder is measured against">Use as reference</button>' : ''}
+          ${saved && !coach && p.survey && root.PlanLibUI ? `<button class="btn" data-tab-link-id="quick-plan:p:${p.id}">Re-take survey</button>` : ''}
+          ${root.PlanLib ? '<button class="btn" data-prog-action="to-plan-library" title="Keep this exact program in your plan library">Add to plan library</button>' : ''}
           <button class="btn" data-prog-action="save">${saved ? 'Save changes' : 'Save to library'}</button>
+          ${coach && root.TeamPlanUI ? '<button class="btn" data-prog-action="team-plan">Make it a team plan</button>' : ''}
           <button class="btn btn-primary" data-prog-action="assign">${coach ? 'Assign to athletes' : 'Start this program'}</button>
         </div>
       </div>
+      ${teamPlanBanner(p, saved)}
       ${p.description ? `<div class="cue coach"><div>${esc(p.description)}</div></div>` : ''}
       ${warningsHTML(p)}
       ${guidelineHTML(p)}
@@ -472,8 +488,8 @@
             <div class="card-head"><h3>${DAY[s.day]} · ${esc(s.plan.name)}</h3><span class="muted small">${C.estimateMinutes(plan)} min</span></div>
             ${plan.blocks
               .map(
-                (b) => `<div class="prog-block"><div class="small"><strong>${C.BLOCK_TYPES[b.type].icon} ${esc(b.title || C.BLOCK_TYPES[b.type].label)}</strong></div>
-                <ul class="prog-items">${b.items.map((i) => `<li><span>${root.ExerciseDemo && root.ExerciseDemo.thumb ? root.ExerciseDemo.thumb(i.name, 'prog-thumb') : ''}${i.group ? `<b>${esc(i.group)}</b> ` : ''}<button type="button" class="link-btn" data-prog-action="howto" data-name="${esc(i.name)}" title="Demo and coaching cues">${esc(i.name)}</button>${i.why ? `<small class="prog-why">${esc(i.why)}</small>` : ''}${i.swapReason ? `<small class="prog-why">↔ ${esc(i.swapReason)}</small>` : ''}</span><span class="muted">${esc(root.PlanUI.prescription(i, ctx.role() === 'athlete' ? ctx.me() : null))}${BP() ? ` <button type="button" class="btn-icon swap-btn" data-prog-action="swap-item" data-si="${si}" data-item="${esc(i.id)}" aria-label="Swap ${esc(i.name)}" title="Swap">↔</button>` : ''}</span></li>`).join('')}</ul></div>`
+                (b) => `<div class="prog-block"><div class="small"><strong>${C.BLOCK_TYPES[b.type].icon} ${esc(b.title || C.BLOCK_TYPES[b.type].label)}</strong>${locked.includes(b.type) ? ` <span class="pill" title="Only the owner or the head coach can change this block">🔒 ${esc(root.TeamPlanUI.ownerName(p.id, b.type) || 'Owned')}</span>` : ''}</div>
+                <ul class="prog-items">${b.items.map((i) => `<li><span>${root.ExerciseDemo && root.ExerciseDemo.thumb ? root.ExerciseDemo.thumb(i.name, 'prog-thumb') : ''}${i.group ? `<b>${esc(i.group)}</b> ` : ''}<button type="button" class="link-btn" data-prog-action="howto" data-name="${esc(i.name)}" title="Demo and coaching cues">${esc(i.name)}</button>${i.why ? `<small class="prog-why">${esc(i.why)}</small>` : ''}${i.swapReason ? `<small class="prog-why">↔ ${esc(i.swapReason)}</small>` : ''}</span><span class="muted">${esc(root.PlanUI.prescription(i, ctx.role() === 'athlete' ? ctx.me() : null))}${BP() && !locked.includes(b.type) ? ` <button type="button" class="btn-icon swap-btn" data-prog-action="swap-item" data-si="${si}" data-item="${esc(i.id)}" aria-label="Swap ${esc(i.name)}" title="Swap">↔</button>` : ''}</span></li>`).join('')}</ul></div>`
               )
               .join('')}
             <div class="row" style="margin-top:.5rem">
@@ -788,6 +804,26 @@
         return ctx.go('plan', 'programs');
       case 'back-form':
         return ctx.go('plan', 'program:new');
+      case 'team-plan': {
+        if (!preview || !root.TeamPlanUI) return;
+        return root.TeamPlanUI.create(P.normalizeProgram({ ...JSON.parse(JSON.stringify(preview)), id: undefined }), { libraryId: preview.libraryId || '' });
+      }
+      case 'to-plan-library': {
+        if (!preview || !root.PlanLib) return;
+        const L = root.PlanLib;
+        const name = await Dialogs.prompt('Name it in your plan library', { title: 'Add to plan library', value: preview.name, required: true, ok: 'Add' });
+        if (!name) return;
+        const copy = P.normalizeProgram({ ...JSON.parse(JSON.stringify(preview)), id: undefined });
+        copy.ownerId = ctx.role() === 'athlete' ? ctx.me().id : 'coach';
+        ctx.state().programs.push(copy);
+        const ems = preview.emphases && preview.emphases.length ? preview.emphases : [{ key: ({ strength: 'strength', power: 'power', speed: 'speed', hypertrophy: 'muscle', endurance: 'conditioning', return: 'return' })[(preview.builtFor || {}).goal] || 'general', share: 100 }];
+        const ph = ['off', 'pre', 'in', 'post'].includes(preview.phase) ? preview.phase : 'any';
+        const days = preview.sessions.length;
+        const minutes = Math.round(preview.sessions.reduce((t, s) => t + C.estimateMinutes(s.plan), 0) / Math.max(1, days) / 5) * 5;
+        ctx.state().planLibrary = (ctx.state().planLibrary || []).concat(L.normalizeEntry({ name, blurb: preview.description ? preview.description.slice(0, 200) : '', emphases: ems, phase: ph, days, minutes, weeks: preview.weeks, programId: copy.id, ownerId: ctx.role() === 'athlete' ? ctx.me().id : null, by: ctx.role() === 'coach' ? ctx.coachName() : ctx.athleteName(ctx.me()), basedOn: preview.libraryId || '' }));
+        ctx.save();
+        return ctx.toast('Added to your plan library, exactly as it is');
+      }
       case 'template': {
         const me = ctx.role() === 'athlete' ? ctx.me() : null;
         const known = athleteData();
@@ -994,5 +1030,15 @@
     if (busy) busy.abort();
   }
 
-  root.ProgramUI = { init, view, reset, listHTML, _moveBoundary: moveBoundary };
+  // Open a program built elsewhere (plan library, quick survey) in the preview, to edit, save or start it.
+  function openPreview(p) {
+    preview = JSON.parse(JSON.stringify(p));
+    previewWeek = 0;
+    talk = null;
+    form = null;
+    compareWith = null;
+    ctx.go('plan', 'program:preview');
+  }
+
+  root.ProgramUI = { init, view, reset, listHTML, openPreview, _moveBoundary: moveBoundary };
 })(window);

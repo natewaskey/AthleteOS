@@ -177,6 +177,9 @@
 
   function view(id) {
     if (id && (id === 'programs' || id.startsWith('program:'))) return root.ProgramUI.view(id);
+    // Team plans, the plan library and the quick survey (teamplan-ui.js, planlib-ui.js).
+    if (id && root.TeamPlanUI && (id === 'teams' || /^(team|room|season):/.test(id))) return root.TeamPlanUI.view(id);
+    if (id && root.PlanLibUI && (id === 'plans' || id === 'plans-compare' || id.startsWith('plan-entry:') || id.startsWith('quick-plan'))) return root.PlanLibUI.view(id);
     if (id && id.startsWith('edit:')) return ctx.role() === 'coach' ? builderView(id) : notFound();
     if (id && id.startsWith('build:')) {
       const tid = id.slice(6);
@@ -198,11 +201,13 @@
     const solo = ctx.solo && ctx.solo();
     return `<div class="row" style="margin-bottom:.25rem"><h1 class="page-title" style="margin:0">My plan</h1><div class="spacer"></div>
         <button class="btn" data-tab-link-id="programs">My programs</button>
+        ${root.PlanLibUI ? '<button class="btn" data-tab-link-id="plans">Plan library</button><button class="btn" data-tab-link-id="quick-plan">⚡ Quick survey</button>' : ''}
         <button class="btn" data-plan-action="new-template">+ New workout</button>
         <button class="btn btn-primary" data-prog-action="new">✨ Build my program</button></div>
       <p class="muted" style="margin-top:0">${solo ? 'Workouts and programs you’ve built.' : `Workouts from ${esc(ctx.coachName())} and ones you’ve built.`}${c.due ? ` This week: ${c.done}/${c.due} done.` : ''}</p>
       <div class="grid">
         ${todayCard(me) ? todayCard(me) : ''}
+        ${root.PlanLibUI ? root.PlanLibUI.athleteCards() : ''}
         ${Staff().athletePendingHTML()}
         <section class="card span-6"><div class="card-head"><h3>Coming up</h3></div>
           ${upcoming.length ? `<ul class="list">${upcoming.map((a) => assignmentRow(a)).join('')}</ul>` : '<p class="muted">Nothing scheduled yet.</p>'}</section>
@@ -214,7 +219,9 @@
   }
 
   function coachHome() {
+    const tps = (ctx.state().teamPlans || []).filter((p) => p.status === 'active');
     return `${Staff().banner()}<div class="row" style="margin-bottom:.75rem"><h1 class="page-title" style="margin:0">Training plan</h1><div class="spacer"></div>
+        ${root.TeamPlanUI ? `<button class="btn" data-tab-link-id="teams">Team plans${tps.length ? ` (${tps.length})` : ''}</button><button class="btn" data-tab-link-id="plans">Plan library</button><button class="btn" data-tab-link-id="quick-plan">⚡ Quick survey</button>` : ''}
         <button class="btn" data-plan-action="new-template">+ New workout</button>
         <button class="btn btn-primary" data-plan-action="assign">${Staff().assignLabel('Assign workout')}</button></div>
       <div class="segmented" role="group" aria-label="View" style="margin-bottom:1rem">
