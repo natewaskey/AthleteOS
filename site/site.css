@@ -281,7 +281,10 @@ table.compare { width: 100%; border-collapse: collapse; font-size: 15.5px; min-w
 /* about: photo styles */
 .founder .pic { overflow: hidden; box-shadow: 0 0 0 2px rgba(127,232,255,.55), 0 0 50px -6px var(--accent-2); }
 .founder .pic.has-photo { background: #0b0f1c; }
-.founder b { font-size: 18px; }
+.founder b { font-size: 20px; }
+.founder .role { color: var(--accent); font: 600 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin-top: -8px; }
+.founder small { line-height: 1.6; }
+.founder-links a { color: var(--accent); text-decoration: none; } .founder-links a:hover { text-decoration: underline; }
 img.ph-duotone { filter: url(#motiq-duo); }
 img.ph-tint { filter: url(#motiq-cool) saturate(.85) contrast(1.04); }
 .banner-photo { margin-top: 40px; border-radius: 26px; overflow: hidden; border: 1px solid var(--line); aspect-ratio: 16 / 7; }

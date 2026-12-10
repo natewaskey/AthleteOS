@@ -6,10 +6,21 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '1.9.0',
+      date: '2026-12-10',
+      title: 'A new website',
+      items: [
+        ['bolt', 'Try it before you sign up', 'The home page builds a sample week for any sport and runs a sample form check, using the same engines as the app.'],
+        ['users', 'Pages for coaches, parents and every sport', 'A coach page, a parent page with a printable parent letter, and a page for each of 32 sports with its needs and a sample week.'],
+        ['target', 'Contact and invite requests', 'Ask a question or request an invite from the website. Requests and messages land in the admin page, with one-tap invites.'],
+        ['grid', 'Site editor for the admin', 'The admin changes the website’s words, photos, posts, FAQ and sections from a Site editor, previews it, publishes it and can undo any publish.'],
+      ],
+    },
     {
       version: '1.8.0',
       date: '2026-12-09',

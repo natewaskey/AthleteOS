@@ -124,9 +124,9 @@
   <h2 data-edit="builder.title" data-label="Title">A program that’s <b>actually yours</b></h2>
   <p class="sub" data-edit="builder.sub" data-label="Intro">Not a template. Motiq knows your maxes, your bar speed, your movement screen, your form faults and the gaps in your recent training, and builds around all of it.</p>
   <div class="clips">
-    <div class="clip"><div class="phone sm"><video autoplay muted loop playsinline preload="none" poster="site/media/builder-1.jpg" width="390" height="844" aria-label="Choosing sport, position and schedule in the program builder"><source src="site/media/builder-1.mp4" type="video/mp4" /></video></div><div class="k">STEP 1</div><h3 data-edit="builder.s1-title">Your sport and position</h3><p data-edit="builder.s1">Soccer midfielder, linebacker, sprinter or swimmer. Pick your days, weeks and season phase.</p></div>
-    <div class="clip"><div class="phone sm"><video autoplay muted loop playsinline preload="none" poster="site/media/builder-2.jpg" width="390" height="844" aria-label="A generated multi-week program, flipping through the weeks"><source src="site/media/builder-2.mp4" type="video/mp4" /></video></div><div class="k">STEP 2</div><h3 data-edit="builder.s2-title">Your whole season</h3><p data-edit="builder.s2">Speed work first while you’re fresh, loads that build week to week, and a lighter week before you peak.</p></div>
-    <div class="clip"><div class="phone sm"><video autoplay muted loop playsinline preload="none" poster="site/media/builder-3.jpg" width="390" height="844" aria-label="Today's session adjusting and showing what changed"><source src="site/media/builder-3.mp4" type="video/mp4" /></video></div><div class="k">STEP 3</div><h3 data-edit="builder.s3-title">Today, adjusted</h3><p data-edit="builder.s3">A strong week levels you up, a game tapers you down, and Motiq always shows what changed and why.</p></div>
+    <div class="clip"><div class="phone sm"><video data-autoplay muted loop playsinline preload="none" poster="site/media/builder-1.jpg" width="390" height="844" aria-label="Choosing sport, position and schedule in the program builder"><source src="site/media/builder-1.mp4" type="video/mp4" /></video></div><div class="k">STEP 1</div><h3 data-edit="builder.s1-title">Your sport and position</h3><p data-edit="builder.s1">Soccer midfielder, linebacker, sprinter or swimmer. Pick your days, weeks and season phase.</p></div>
+    <div class="clip"><div class="phone sm"><video data-autoplay muted loop playsinline preload="none" poster="site/media/builder-2.jpg" width="390" height="844" aria-label="A generated multi-week program, flipping through the weeks"><source src="site/media/builder-2.mp4" type="video/mp4" /></video></div><div class="k">STEP 2</div><h3 data-edit="builder.s2-title">Your whole season</h3><p data-edit="builder.s2">Speed work first while you’re fresh, loads that build week to week, and a lighter week before you peak.</p></div>
+    <div class="clip"><div class="phone sm"><video data-autoplay muted loop playsinline preload="none" poster="site/media/builder-3.jpg" width="390" height="844" aria-label="Today's session adjusting and showing what changed"><source src="site/media/builder-3.mp4" type="video/mp4" /></video></div><div class="k">STEP 3</div><h3 data-edit="builder.s3-title">Today, adjusted</h3><p data-edit="builder.s3">A strong week levels you up, a game tapers you down, and Motiq always shows what changed and why.</p></div>
   </div>
 </section>
 
@@ -143,7 +143,7 @@
         <div><b>On-device</b><span>analysed on your phone, backed up privately, shared only if you choose</span></div>
       </div>
     </div>
-    <div style="display:grid;justify-items:center"><div class="phone"><video autoplay muted loop playsinline preload="none" poster="site/media/form.jpg" width="390" height="844" aria-label="A squat form check replaying in slow motion with the skeleton and target figure"><source src="site/media/form.mp4" type="video/mp4" /></video></div></div>
+    <div style="display:grid;justify-items:center"><div class="phone"><video data-autoplay muted loop playsinline preload="none" poster="site/media/form.jpg" width="390" height="844" aria-label="A squat form check replaying in slow motion with the skeleton and target figure"><source src="site/media/form.mp4" type="video/mp4" /></video></div></div>
   </div>
 </section>
 
@@ -237,7 +237,7 @@
       <ul class="ticks"><li data-edit="coaches.t1">One program, fitted to every athlete’s maxes and level</li><li data-edit="coaches.t2">Form checks to review, with cues you leave right on the clip</li><li data-edit="coaches.t3">Testing day, speed profiles, norms and exports</li><li data-edit="coaches.t4">Practices and games counted in training load</li><li data-edit="coaches.t5">Announcements and quick questions the team answers in the app</li></ul>
       <div class="cta"><a class="btn primary" href="coaches/">See everything for coaches</a><button class="btn" type="button" data-share="coaches/" data-share-title="Motiq for coaches">Send to a coach</button></div>
     </div>
-    <div style="display:grid;justify-items:center"><div class="phone"><video autoplay muted loop playsinline preload="none" poster="site/media/coach.jpg" width="390" height="844" aria-label="The coach view: team today, the training plan and a form review"><source src="site/media/coach.mp4" type="video/mp4" /></video></div></div>
+    <div style="display:grid;justify-items:center"><div class="phone"><video data-autoplay muted loop playsinline preload="none" poster="site/media/coach.jpg" width="390" height="844" aria-label="The coach view: team today, the training plan and a form review"><source src="site/media/coach.mp4" type="video/mp4" /></video></div></div>
   </div>
 </section>
 
@@ -353,14 +353,16 @@
 <section id="about" data-name="About (founder)">
   <div class="about">
     <div class="founder">
-      <div class="pic has-photo" data-photo="founder"><img src="site/media/founder.jpg" alt="Nate, founder of Motiq" width="480" height="480" loading="lazy" decoding="async" /></div>
-      <b data-edit="about.name" data-label="Your name and role">Nate, founder and coach</b>
-      <small data-edit="about.background" data-label="Your credentials (one per line)">Kinesiology, University of Nevada, Las Vegas<br/>NASM Performance Enhancement Specialist<br/>NASM Corrective Exercise Specialist</small>
+      <div class="pic has-photo" data-photo="founder"><img src="site/media/founder.jpg" alt="Nate Waskey, founder of Motiq" width="480" height="480" loading="lazy" decoding="async" /></div>
+      <b data-edit="about.name" data-label="Your name">Nate Waskey</b>
+      <span class="role" data-edit="about.role" data-label="Your title">Founder &amp; Head of Performance</span>
+      <small data-edit="about.background" data-label="Your credentials and background (one per line)">Kinesiology, University of Nevada, Las Vegas<br/>NASM Performance Enhancement Specialist<br/>NASM Corrective Exercise Specialist<br/>Coaching high school athletes for 3 years<br/>Baseball and track athlete</small>
+      <small class="founder-links" data-edit="about.links" data-label="Your own links (Instagram, LinkedIn)"><a href="https://www.instagram.com/natewaskey/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.linkedin.com/in/NateWaskey/" target="_blank" rel="noopener">LinkedIn</a></small>
     </div>
     <div>
       <div class="eyebrow" data-edit="about.eyebrow">About Motiq</div>
       <h2 data-edit="about.title" data-label="Title">Built by a coach, <b>tested by athletes</b></h2>
-      <p class="sub" data-edit="about.story" data-label="Your story">I’m Nate. I studied kinesiology at UNLV, I’m a NASM Performance Enhancement Specialist and Corrective Exercise Specialist, and I coach athletes. I built Motiq around corrective exercise and smart programming, with a big focus on recovery. Small things add up: a knee that caves in on a squat, a week with too much load, a night of recovery that gets skipped. Motiq helps athletes understand their form, their strain and their recovery, so they can train hard and lower their injury risk. Every athlete on my team helps test it before you see it.</p>
+      <p class="sub" data-edit="about.story" data-label="Your story">I’m Nate. I was a baseball and track athlete until a career-ending arm injury, and that’s a big part of why Motiq exists. I studied kinesiology at UNLV, I’m a NASM Performance Enhancement Specialist and Corrective Exercise Specialist, and I’ve coached high school athletes for the past three years. I built Motiq around corrective exercise and smart programming, with a big focus on recovery. Small things add up: a knee that caves in on a squat, a week with too much load, a night of recovery that gets skipped. Motiq helps athletes understand their form, their strain and their recovery, so they can train hard and lower their injury risk. Every athlete on my team helps test it before you see it.</p>
       <div class="values">
         <div><b data-edit="about.v1-title">Athletes are always free</b><span data-edit="about.v1">Coaches and schools pay, never athletes.</span></div>
         <div><b data-edit="about.v2-title">Science you can check</b><span data-edit="about.v2">Every exercise and rule shows its source.</span></div>

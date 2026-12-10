@@ -11,7 +11,7 @@ const path = require('path');
 const E = require('../src/evidence.js');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = [...fs.readdirSync(path.join(ROOT, 'src')).filter((f) => f.endsWith('.js') && !['sources.js', 'evidence.js'].includes(f)).map((f) => `src/${f}`), 'index.html', 'welcome.html'];
+const FILES = [...fs.readdirSync(path.join(ROOT, 'src')).filter((f) => f.endsWith('.js') && !['sources.js', 'evidence.js'].includes(f)).map((f) => `src/${f}`), 'index.html', 'welcome.html', 'coaches/index.html', 'parents/index.html', 'parents/letter.html', 'site-editor.html', ...fs.readdirSync(path.join(ROOT, 'site')).filter((f) => f.endsWith('.js')).map((f) => `site/${f}`)];
 // A claim: an effect word near a number or ratio, or the words "halve" / "a third".
 const EFFECT = /(cut|reduc|lower|fewer|halv|risk|injur|strain|sprain|problem|odds|improv)/i;
 const NUMBER = /(\d+(\.\d+)?\s?%|\d+(\.\d+)?\s?(×|times)\b|\bhalve[sd]?\b|\bhalf the\b|\ba third\b)/i;

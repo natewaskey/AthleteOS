@@ -297,7 +297,7 @@
   }
 
   // Clips play only while on screen (saves battery and data); reduced motion leaves them on the poster.
-  var vids = [].slice.call(document.querySelectorAll('video[autoplay]'));
+  var vids = [].slice.call(document.querySelectorAll('video[autoplay],video[data-autoplay]'));
   vids.forEach(function (v) { if (still) { v.removeAttribute('autoplay'); v.pause(); } });
   if (!still && 'IntersectionObserver' in window) {
     var vio = new IntersectionObserver(function (es) { es.forEach(function (x) { var v = x.target; if (x.isIntersecting) { if (v.preload === 'none') v.preload = 'auto'; var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); }); }, { threshold: 0.25 });
