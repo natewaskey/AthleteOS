@@ -2,7 +2,7 @@
  * Admin page (Motiq 1.6). Only shows for an account listed in app_admins on the server; every call below
  * is checked there again (supabase/schema.sql, "Motiq 1.6: admin login"), so nothing here is a lock.
  *   Settings › Admin card     card()   (empty for everyone else)
- *   #admin                    view()   overview, teams, accounts, parent consent, waitlist, feedback & errors,
+ *   #admin                    view()   overview, teams, accounts, parent consent, requests & messages, website, feedback & errors,
  *                                      invites + invite codes, admin log, and the read-only support view of one team
  * Limits: no athlete health data or videos outside a support view. A support view needs a reason, lasts one
  * hour, is read-only, follows the parent-consent rule and is logged.
@@ -19,12 +19,13 @@
     ['teams', 'Teams'],
     ['accounts', 'Accounts'],
     ['consent', 'Parent consent'],
-    ['waitlist', 'Waitlist'],
+    ['requests', 'Requests & messages'],
+    ['website', 'Website'],
     ['inbox', 'Feedback & errors'],
     ['pilot', 'Invite codes'],
     ['log', 'Admin log'],
   ];
-  const RPC = { overview: 'admin_overview', invites: 'admin_invites', teams: 'admin_teams', accounts: 'admin_accounts', consent: 'admin_consents', waitlist: 'admin_waitlist', inbox: 'admin_inbox', pilot: 'admin_pilot', log: 'admin_log_list' };
+  const RPC = { overview: 'admin_overview', invites: 'admin_invites', teams: 'admin_teams', accounts: 'admin_accounts', consent: 'admin_consents', requests: 'admin_requests', website: 'admin_site_stats', inbox: 'admin_inbox', pilot: 'admin_pilot', log: 'admin_log_list' };
 
   // admin: null = not checked yet for this login, true/false after; checkedFor = the user id it was checked for.
   let admin = null;
@@ -72,7 +73,7 @@
     if (!admin || !signedIn()) return '';
     return `<section class="card span-6 admin-card"><div class="card-head"><h3>You’re an admin</h3><span class="pill info">Only you</span></div>
       <p class="small" style="margin-top:0">Signed in as <strong>${esc(Cloud().status().email)}</strong>. Only admin accounts can see this card or open the Admin page, and every check happens on the server.</p>
-      <p class="muted small">Invites, every team and account, parent consent, the waitlist, feedback, error reports and invite codes. Everything you do there is logged.</p>
+      <p class="muted small">Invites, every team and account, parent consent, website requests and messages, the Site editor, feedback, error reports and invite codes. Everything you do there is logged.</p>
       <button class="btn btn-primary btn-sm" data-tab-link="admin">Open admin</button>
     </section>`;
   }
@@ -112,7 +113,7 @@
     if (!admin) return `${back}<h1 class="page-title">Admin</h1><div class="card empty"><p>This page is only for the Motiq admin.</p></div>`;
     if (support) return '<button class="btn btn-sm btn-ghost" data-admin="support-close" style="margin-bottom:.5rem">‹ Admin</button>' + supportView();
     if (RPC[section]) load(section);
-    const body = { overview, invites, teams, accounts, consent, waitlist, inbox, pilot, log }[section]();
+    const body = { overview, invites, teams, accounts, consent, requests, website, inbox, pilot, log }[section]();
     return `${back}<div class="row" style="justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><h1 class="page-title" style="margin:0">Admin</h1>
         <button class="btn btn-sm btn-ghost" data-admin="reload" title="Load again">↻ Refresh</button></div>
       <p class="muted small">Signed in as ${esc(Cloud().status().email)}. Everything you open or change here goes in the admin log.</p>
@@ -133,7 +134,7 @@
           ${tile(o.active_7d, 'Active in 7 days', `${n(o.active_30d)} in 30 days`)}
           ${tile(o.signins_7d, 'Signed in this week')}
           ${tile(o.consent_waiting, 'Waiting on a parent')}
-          ${tile(o.waitlist, 'Coach waitlist')}
+          ${tile(o.waitlist, 'Invite requests')}
           ${tile(o.feedback_open, 'Open feedback')}
           ${tile(o.errors_open_7d, 'New errors (7 days)')}
         </div>
@@ -193,14 +194,43 @@
     });
   }
 
-  function waitlist() {
-    return wrap('waitlist', (list) => {
-      const rows = list.filter((w) => matches(w.email, w.name, w.team, w.sport, w.role));
-      return `<section class="card"><div class="card-head"><h3>Coach beta waitlist (${list.length})</h3><button class="btn btn-sm btn-ghost" data-admin="csv" data-k="waitlist">Download CSV</button></div>
-        ${searchBox('Search name, email, team or sport')}
-        <div class="table-wrap"><table class="team-table admin-table"><thead><tr><th>Name</th><th>Email</th><th>Team</th><th>Role</th><th>Sport</th><th>Size</th><th>Joined</th></tr></thead><tbody>
-        ${rows.map((w) => `<tr><td>${esc(w.name || '–')}</td><td class="small"><a href="mailto:${esc(w.email)}">${esc(w.email)}</a></td><td class="small">${esc(w.team || '–')}</td><td class="small">${esc(w.role || '–')}</td><td class="small">${esc(w.sport || '–')}</td><td class="small">${esc(w.team_size || '–')}</td><td class="small">${esc(day(w.created_at))}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nobody yet.</td></tr>'}
-        </tbody></table></div></section>`;
+  function requests() {
+    return wrap('requests', (v) => {
+      const reqs = (v.requests || []).filter((w) => matches(w.email, w.name, w.team, w.sport, w.role));
+      const msgs = (v.messages || []).filter((m) => matches(m.email, m.name, m.message, m.role, m.page));
+      const open = (v.messages || []).filter((m) => !m.handled_at).length;
+      const status = (w) => (w.signed_up ? '<span class="pill good">Signed up</span>' : w.invited ? '<span class="pill info">Invited</span>' : `<button class="btn btn-sm btn-primary" data-admin="request-invite" data-email="${esc(w.email)}" data-name="${esc(w.name || '')}">Invite</button>`);
+      return `${searchBox('Search names, emails, teams, sports or messages')}
+        <section class="card"><div class="card-head"><h3>Messages (${open} open)</h3></div>
+          <p class="muted small">Sent from the contact form on the website. Reply by email, then mark it done.</p>
+          <ul class="list admin-list">${msgs.map((m) => `<li class="admin-item ${m.handled_at ? 'done' : ''}"><div class="main">
+            <div class="small muted">${esc(m.name || 'No name')} · <a href="mailto:${esc(m.email)}">${esc(m.email)}</a>${m.role ? ' · ' + esc(m.role) : ''}${m.page ? ' · from ' + esc(m.page) : ''} · ${esc(when(m.created_at))}</div>
+            <p style="margin:.2rem 0;white-space:pre-wrap">${esc(m.message)}</p></div>
+            <button class="btn btn-sm ${m.handled_at ? 'btn-ghost' : ''}" data-admin="message-done" data-id="${m.id}" data-done="${m.handled_at ? '0' : '1'}">${m.handled_at ? 'Reopen' : 'Mark done'}</button></li>`).join('') || '<li class="muted">No messages yet.</li>'}</ul></section>
+        <section class="card"><div class="card-head"><h3>Invite requests (${(v.requests || []).length})</h3><div class="row" style="gap:.3rem"><button class="btn btn-sm btn-ghost" data-admin="invite-message">Copy invite message</button><button class="btn btn-sm btn-ghost" data-admin="csv" data-k="requests">Download CSV</button></div></div>
+          <p class="muted small">People who asked for an invite on the website. “Invite” adds them to the invite list. Motiq doesn’t send emails yet, so let them know yourself.</p>
+          <div class="table-wrap"><table class="team-table admin-table"><thead><tr><th>Name</th><th>Email</th><th>Team</th><th>Role</th><th>Sport</th><th>Size</th><th>Asked</th><th>Status</th></tr></thead><tbody>
+          ${reqs.map((w) => `<tr><td>${esc(w.name || '–')}</td><td class="small"><a href="mailto:${esc(w.email)}">${esc(w.email)}</a></td><td class="small">${esc(w.team || '–')}</td><td class="small">${esc(w.role || '–')}</td><td class="small">${esc(w.sport || '–')}</td><td class="small">${esc(w.team_size || '–')}</td><td class="small">${esc(day(w.created_at))}</td><td>${status(w)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Nobody yet.</td></tr>'}
+          </tbody></table></div></section>`;
+    });
+  }
+
+  function website() {
+    return wrap('website', (v) => {
+      const rows = v.rows || [];
+      const sum = (ev) => rows.filter((r) => r.event === ev).reduce((a, r) => a + r.n, 0);
+      const tile = (val, l) => `<div class="card admin-tile"><div class="stat">${n(val)}</div><div class="muted small">${esc(l)}</div></div>`;
+      return `<section class="card"><div class="card-head"><h3>Site editor</h3><span class="pill info">Only you</span></div>
+          <p class="small">Change the words, photos, quotes, What’s new posts, FAQ, social links and sections on getmotiq.app. Changes save as a draft while you type and go live when you press Publish. Every publish can be undone.</p>
+          <a class="btn btn-primary btn-sm" href="site-editor.html">Open the Site editor</a>
+        </section>
+        <div class="admin-tiles">
+          ${tile(sum('view'), `Page views, last ${v.days || 30} days`)}
+          ${tile(v.requests, 'Invite requests')}
+          ${tile(v.messages, 'Messages')}
+          ${tile(sum('sample_week') + sum('sample_form'), 'Tried a sample')}
+        </div>
+        <p class="muted small">Visits are counted without cookies and without storing who visited. More detail is under Visits in the Site editor.</p>`;
     });
   }
 
@@ -398,14 +428,15 @@
   const CSV = {
     accounts: [['email'], ['created_at', 'signed_up'], ['last_sign_in_at', 'last_sign_in'], ['provider'], [(u) => (u.teams || []).map((t) => `${t.team} (${t.role})`).join('; '), 'teams']],
     consent: [['athlete'], ['team'], ['age'], ['status'], ['method'], ['guardian_name', 'parent'], ['recorded_by'], ['consent_at']],
-    waitlist: [['created_at', 'joined'], ['name'], ['email'], ['team'], ['role'], ['sport'], ['team_size']],
+    requests: [['created_at', 'asked'], ['name'], ['email'], ['team'], ['role'], ['sport'], ['team_size'], [(w) => (w.signed_up ? 'signed up' : w.invited ? 'invited' : 'not yet'), 'status']],
     log: [['at', 'when'], ['action'], ['target'], ['reason'], ['admin_email', 'by']],
   };
   function downloadCSV(key) {
     const d = data[key];
-    if (!d || !Array.isArray(d.value)) return;
+    const list = d && (Array.isArray(d.value) ? d.value : key === 'requests' && d.value ? d.value.requests : null);
+    if (!list) return;
     const cols = CSV[key].map((c) => [c[0], c[1] || c[0]]);
-    const blob = new Blob([toCSV(d.value, cols)], { type: 'text/csv' });
+    const blob = new Blob([toCSV(list, cols)], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -520,6 +551,17 @@
         if (note == null) return;
         return addInvites(list.split(/[\s,;]+/).filter(Boolean), note);
       }
+      case 'request-invite':
+        await addInvites([el.dataset.email], el.dataset.name ? `Website request: ${el.dataset.name}` : 'Website request');
+        return load('requests', true);
+      case 'message-done':
+        try {
+          await rpc('admin_message_done', { p_id: Number(el.dataset.id), p_done: el.dataset.done === '1' });
+          load('requests', true);
+        } catch (err) {
+          ctx.toast(err.message);
+        }
+        return;
       case 'invite-one':
         return addInvites([el.dataset.email], 'Let in from admin');
       case 'invite-remove':

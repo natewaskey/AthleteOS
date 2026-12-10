@@ -1,6 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://getmotiq.app/welcome.html</loc></url>
+  <url><loc>https://getmotiq.app/</loc></url>
+  <url><loc>https://getmotiq.app/coaches/</loc></url>
+  <url><loc>https://getmotiq.app/parents/</loc></url>
+  <url><loc>https://getmotiq.app/parents/letter.html</loc></url>
+  <url><loc>https://getmotiq.app/sports/</loc></url>
+  <url><loc>https://getmotiq.app/sports/football/</loc></url>
+  <url><loc>https://getmotiq.app/sports/soccer/</loc></url>
+  <url><loc>https://getmotiq.app/sports/basketball/</loc></url>
+  <url><loc>https://getmotiq.app/sports/baseball/</loc></url>
+  <url><loc>https://getmotiq.app/sports/softball/</loc></url>
+  <url><loc>https://getmotiq.app/sports/volleyball/</loc></url>
+  <url><loc>https://getmotiq.app/sports/lacrosse/</loc></url>
+  <url><loc>https://getmotiq.app/sports/ice-hockey/</loc></url>
+  <url><loc>https://getmotiq.app/sports/field-hockey/</loc></url>
+  <url><loc>https://getmotiq.app/sports/rugby/</loc></url>
+  <url><loc>https://getmotiq.app/sports/water-polo/</loc></url>
+  <url><loc>https://getmotiq.app/sports/track-field/</loc></url>
+  <url><loc>https://getmotiq.app/sports/sprints/</loc></url>
+  <url><loc>https://getmotiq.app/sports/run/</loc></url>
+  <url><loc>https://getmotiq.app/sports/trail-run/</loc></url>
+  <url><loc>https://getmotiq.app/sports/swim/</loc></url>
+  <url><loc>https://getmotiq.app/sports/open-water/</loc></url>
+  <url><loc>https://getmotiq.app/sports/bike/</loc></url>
+  <url><loc>https://getmotiq.app/sports/row/</loc></url>
+  <url><loc>https://getmotiq.app/sports/alpine/</loc></url>
+  <url><loc>https://getmotiq.app/sports/tennis/</loc></url>
+  <url><loc>https://getmotiq.app/sports/pickleball/</loc></url>
+  <url><loc>https://getmotiq.app/sports/golf/</loc></url>
+  <url><loc>https://getmotiq.app/sports/wrestling/</loc></url>
+  <url><loc>https://getmotiq.app/sports/boxing/</loc></url>
+  <url><loc>https://getmotiq.app/sports/martial-arts/</loc></url>
+  <url><loc>https://getmotiq.app/sports/gymnastics/</loc></url>
+  <url><loc>https://getmotiq.app/sports/cheer/</loc></url>
+  <url><loc>https://getmotiq.app/sports/dance/</loc></url>
+  <url><loc>https://getmotiq.app/sports/climbing/</loc></url>
+  <url><loc>https://getmotiq.app/sports/surf/</loc></url>
+  <url><loc>https://getmotiq.app/sports/skate/</loc></url>
   <url><loc>https://getmotiq.app/privacy.html</loc></url>
   <url><loc>https://getmotiq.app/terms.html</loc></url>
 </urlset>

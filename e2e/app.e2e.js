@@ -482,6 +482,10 @@ test('admin page: only for the admin, and the support view asks why', async () =
       admin_overview: { accounts: 3, signups_by_week: [{ week: '2026-11-30', n: 2 }], invite_only: true, invites: 1 },
       admin_teams: [{ id: 't9', name: 'Valley', solo: false, coaches: ['c@x.co'], athletes: 2, logins: 2, join_code: 'AAA', staff_code: 'BBB' }],
       admin_invites: { invite_only: true, invites: [{ email: 'coach@x.co', note: '', created_at: new Date().toISOString() }], waiting: [{ email: 'new@x.co', created_at: new Date().toISOString() }] },
+      admin_requests: { requests: [{ email: 'ask@x.co', name: 'Pat', role: 'coach', sport: 'soccer', created_at: new Date().toISOString(), invited: false, signed_up: false }], messages: [{ id: 5, email: 'mom@x.co', name: 'Lee', role: 'parent', page: 'parents', message: 'Is video private?', created_at: new Date().toISOString(), handled_at: null }] },
+      admin_site_stats: { days: 30, rows: [{ day: '2026-12-09', page: 'home', event: 'view', n: 12 }], requests: 1, messages: 1 },
+      admin_invite_add: 1,
+      admin_message_done: null,
       admin_support_records: { team: 'Valley', expires_at: new Date(Date.now() + 36e5).toISOString(), hidden: 1, records: [{ coll: 'athletes', id: 'a1', data: { name: 'Sam', checkins: [] } }] },
     });
     await page.reload();
@@ -507,6 +511,14 @@ test('admin page: only for the admin, and the support view asks why', async () =
       assert.ok(calls.includes('admin_support_open') && calls.includes('admin_support_records'));
       await page.click('[data-admin=support-close]');
       await page.waitForSelector('.admin-tabs');
+      await page.click('[data-admin=tab][data-k=requests]');
+      await page.waitForSelector('text=Is video private?');
+      await page.click('[data-admin=message-done][data-id="5"]');
+      await page.click('[data-admin=request-invite][data-email="ask@x.co"]');
+      await page.waitForTimeout(300);
+      assert.ok(calls.includes('admin_message_done') && calls.includes('admin_invite_add'));
+      await page.click('[data-admin=tab][data-k=website]');
+      await page.waitForSelector('a[href="site-editor.html"]');
       void t;
     }
     assert.deepStrictEqual(errors, []);
@@ -570,6 +582,47 @@ test('form checker 1.7: front and centre, check from any exercise, tabbed result
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('athleteos:v1')).coach.formStandards);
     assert.ok(saved && Object.keys(saved).length, 'team standard saved');
   }
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
+
+// ---------- website (Motiq 1.9) ----------
+async function site(path, viewport = { width: 1280, height: 860 }) {
+  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/supabase\.co|fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.goto(base + path);
+  return { context, page, errors };
+}
+
+test('website: home page builds a sample week and runs a sample form check', async () => {
+  const { context, page, errors } = await site('welcome.html');
+  await page.locator('#try').scrollIntoViewIfNeeded();
+  await page.waitForSelector('#try .day', { timeout: 15000 });
+  await page.locator('#try-form').scrollIntoViewIfNeeded();
+  await page.locator('#try-form [data-sample]').first().click();
+  await page.waitForSelector('#try-form .fc-score', { timeout: 15000 });
+  assert.match(await page.locator('#try-form').innerText(), /Fix this first/i);
+  assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 1280);
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
+
+test('website: coach, parent and sport pages load cleanly on a phone', async () => {
+  for (const p of ['coaches/', 'parents/', 'sports/', 'sports/soccer/']) {
+    const { context, page, errors } = await site(p, { width: 390, height: 844 });
+    await page.waitForLoadState('load');
+    assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390, p);
+    assert.deepStrictEqual(errors, [], p);
+    await context.close();
+  }
+});
+
+test('website: the Site editor asks for an admin sign-in', async () => {
+  const { context, page, errors } = await site('site-editor.html');
+  await page.waitForSelector('text=/sign in/i');
   assert.deepStrictEqual(errors, []);
   await context.close();
 });

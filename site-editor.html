@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Site editor · Motiq</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#070a12" />
+<link rel="icon" href="favicon.ico" sizes="48x48" />
+<link rel="icon" href="favicon-96.png" type="image/png" sizes="96x96" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Barlow+Condensed:ital,wght@1,700&display=swap" />
+<link rel="stylesheet" href="site/editor.css" />
+</head>
+<body data-page="editor">
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="motiq-duo" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .3 .59 .11 0 0  .3 .59 .11 0 0  0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues=".03 .36 .42 .93"/><feFuncG type="table" tableValues=".05 .30 .80 .98"/><feFuncB type="table" tableValues=".16 .92 1 1"/></feComponentTransfer></filter><filter id="motiq-cool" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".86 .04 0 0 0  0 .94 .06 0 0  .04 .1 1.04 0 .03  0 0 0 1 0"/></filter></svg>
+<header class="ed-top">
+  <a class="ed-back" href="./?start#admin" title="Back to the Motiq admin page">‹ Admin</a>
+  <b class="ed-title">Site editor</b>
+  <span class="ed-status" id="ed-status" role="status" aria-live="polite">Loading…</span>
+  <div class="ed-actions">
+    <button class="btn ghost" type="button" data-act="undo" disabled title="Undo (Ctrl+Z)">Undo</button>
+    <a class="btn ghost" href="/" target="_blank" rel="noopener">View live site</a>
+    <button class="btn primary" type="button" data-act="publish" disabled>Publish</button>
+  </div>
+</header>
+<div class="ed-shell" id="ed">
+  <div class="ed-gate"><span class="spinner" aria-hidden="true"></span>Checking your sign-in…</div>
+</div>
+<dialog id="ed-dialog" class="ed-dialog"></dialog>
+<script src="src/cloud-config.js"></script>
+<script src="src/sync.js"></script>
+<script src="site/site.js"></script>
+<script src="site/editor.js"></script>
+</body>
+</html>

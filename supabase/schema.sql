@@ -1272,3 +1272,189 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Motiq 1.9: the website (getmotiq.app home, coach and parent pages) is editable from the admin
+-- Site editor (site-editor.html). The pages ship with their own text; a published version here only
+-- overrides what the admin changed. Drafts autosave; nothing goes live until Publish; every published
+-- version is kept so any of them can be restored.
+--   site_versions   published versions (the newest is live). Anyone can read the live one.
+--   site_draft      the one working draft (admin only).
+--   contact_messages  the website's contact form (admin reads them in Admin › Requests & messages).
+--   site_stats      daily visit and button counts per page: no cookies, no IP, no person.
+--   storage bucket "site"  public photos and videos for the website; only admins can upload.
+-- ---------------------------------------------------------------------------------------------
+create table if not exists public.site_versions (
+  id bigint generated always as identity primary key,
+  doc jsonb not null,
+  note text not null default '' check (char_length(note) <= 200),
+  published_at timestamptz not null default now(),
+  published_by text not null default ''
+);
+alter table public.site_versions enable row level security;
+revoke all on public.site_versions from anon, authenticated;
+
+create table if not exists public.site_draft (
+  id int primary key default 1 check (id = 1),
+  doc jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  updated_by text not null default ''
+);
+alter table public.site_draft enable row level security;
+revoke all on public.site_draft from anon, authenticated;
+
+create table if not exists public.contact_messages (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  name text not null default '' check (char_length(name) <= 100),
+  email text not null check (char_length(email) between 5 and 200 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  role text not null default '' check (char_length(role) <= 20),
+  page text not null default '' check (char_length(page) <= 40),
+  message text not null check (char_length(message) between 1 and 2000),
+  handled_at timestamptz
+);
+alter table public.contact_messages enable row level security;
+revoke all on public.contact_messages from anon, authenticated;
+
+create table if not exists public.site_stats (
+  day date not null default current_date,
+  page text not null check (page ~ '^[a-z0-9/-]{1,40}$'),
+  event text not null,
+  n int not null default 0,
+  primary key (day, page, event)
+);
+alter table public.site_stats enable row level security;
+revoke all on public.site_stats from anon, authenticated;
+
+-- The live version for the website (null until the first publish).
+create or replace function public.site_public() returns jsonb language sql stable security definer set search_path = public as $$
+  select doc from site_versions order by id desc limit 1
+$$;
+revoke all on function public.site_public() from public;
+grant execute on function public.site_public() to anon, authenticated;
+
+-- Contact form. Light limits so one person can't flood the inbox.
+create or replace function public.send_contact(p_email text, p_message text, p_name text default '', p_role text default '', p_page text default '')
+returns void language plpgsql security definer set search_path = public as $$
+declare e text := lower(trim(coalesce(p_email, '')));
+begin
+  if e !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' or char_length(e) > 200 then raise exception 'Enter a valid email'; end if;
+  if char_length(trim(coalesce(p_message, ''))) < 2 then raise exception 'Write a message'; end if;
+  if (select count(*) from contact_messages where email = e and created_at > now() - interval '1 hour') >= 5
+     or (select count(*) from contact_messages where created_at > now() - interval '1 hour') >= 200 then
+    raise exception 'Too many messages right now. Please try again later.';
+  end if;
+  insert into contact_messages (email, message, name, role, page)
+  values (e, left(trim(p_message), 2000), left(trim(coalesce(p_name, '')), 100), left(coalesce(p_role, ''), 20), left(coalesce(p_page, ''), 40));
+end $$;
+revoke all on function public.send_contact(text, text, text, text, text) from public;
+grant execute on function public.send_contact(text, text, text, text, text) to anon, authenticated;
+
+-- Visit and button counts. Only known events; a page is a short path like "home" or "sports/soccer".
+create or replace function public.site_hit(p_page text, p_event text default 'view') returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_page !~ '^[a-z0-9/-]{1,40}$' or p_event not in ('view', 'invite', 'contact', 'sample_week', 'sample_form', 'sport_open', 'demo_play', 'share') then return; end if;
+  insert into site_stats (day, page, event, n) values (current_date, p_page, p_event, 1)
+  on conflict (day, page, event) do update set n = site_stats.n + 1;
+end $$;
+revoke all on function public.site_hit(text, text) from public;
+grant execute on function public.site_hit(text, text) to anon, authenticated;
+
+-- Admin › Site editor
+create or replace function public.admin_site() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select jsonb_build_object(
+    'draft', (select doc from site_draft where id = 1),
+    'draft_updated_at', (select updated_at from site_draft where id = 1),
+    'live', (select jsonb_build_object('id', id, 'published_at', published_at) from site_versions order by id desc limit 1),
+    'history', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'note', v.note, 'published_at', v.published_at, 'published_by', v.published_by) order by v.id desc)
+      from (select id, note, published_at, published_by from site_versions order by id desc limit 100) v), '[]'::jsonb)
+  ) into out;
+  return out;
+end $$;
+
+create or replace function public.admin_site_save(p_doc jsonb) returns timestamptz language plpgsql security definer set search_path = public as $$
+declare at timestamptz := now();
+begin
+  perform admin_guard();
+  if p_doc is null or jsonb_typeof(p_doc) <> 'object' then raise exception 'Nothing to save'; end if;
+  if octet_length(p_doc::text) > 400000 then raise exception 'The site is too big to save (over 400 KB of text)'; end if;
+  insert into site_draft (id, doc, updated_at, updated_by) values (1, p_doc, at, coalesce((select email::text from auth.users where id = auth.uid()), ''))
+  on conflict (id) do update set doc = excluded.doc, updated_at = excluded.updated_at, updated_by = excluded.updated_by;
+  return at;
+end $$;
+
+create or replace function public.admin_site_publish(p_note text default '') returns bigint language plpgsql security definer set search_path = public as $$
+declare d jsonb := (select doc from site_draft where id = 1); nid bigint;
+begin
+  perform admin_guard();
+  if d is null then raise exception 'There is no draft to publish yet'; end if;
+  insert into site_versions (doc, note, published_by) values (d, left(coalesce(p_note, ''), 200), coalesce((select email::text from auth.users where id = auth.uid()), ''))
+  returning id into nid;
+  perform admin_note('publish website', 'version ' || nid, coalesce(p_note, ''));
+  return nid;
+end $$;
+
+create or replace function public.admin_site_version(p_id bigint) returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  return (select doc from site_versions where id = p_id);
+end $$;
+
+-- Admin › Requests & messages: invite requests (with whether they were invited) and contact messages.
+create or replace function public.admin_requests() returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  perform admin_guard();
+  select jsonb_build_object(
+    'requests', coalesce((select jsonb_agg(to_jsonb(w) || jsonb_build_object('invited', exists (select 1 from invites i where i.email = lower(w.email)),
+        'signed_up', exists (select 1 from auth.users u where lower(u.email) = lower(w.email))) order by w.created_at desc) from waitlist w), '[]'::jsonb),
+    'messages', coalesce((select jsonb_agg(to_jsonb(m) order by (m.handled_at is not null), m.created_at desc) from (select * from contact_messages order by created_at desc limit 500) m), '[]'::jsonb)
+  ) into out;
+  perform admin_note('view', 'requests and messages');
+  return out;
+end $$;
+
+create or replace function public.admin_message_done(p_id bigint, p_done boolean) returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform admin_guard();
+  update contact_messages set handled_at = case when p_done then now() end where id = p_id;
+  perform admin_note(case when p_done then 'mark done' else 'reopen' end, 'message #' || p_id);
+end $$;
+
+create or replace function public.admin_site_stats(p_days int default 30) returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb; d int := least(greatest(coalesce(p_days, 30), 1), 365);
+begin
+  perform admin_guard();
+  select jsonb_build_object(
+    'days', d,
+    'rows', coalesce((select jsonb_agg(jsonb_build_object('day', s.day, 'page', s.page, 'event', s.event, 'n', s.n) order by s.day) from site_stats s where s.day > current_date - d), '[]'::jsonb),
+    'requests', (select count(*) from waitlist where created_at > now() - make_interval(days => d)),
+    'messages', (select count(*) from contact_messages where created_at > now() - make_interval(days => d))
+  ) into out;
+  return out;
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['admin_site()', 'admin_site_save(jsonb)', 'admin_site_publish(text)', 'admin_site_version(bigint)', 'admin_requests()', 'admin_message_done(bigint, boolean)', 'admin_site_stats(int)'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+
+-- Public bucket for website photos and videos. Anyone can view; only admins can add, replace or remove.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('site', 'site', true, 52428800, array['image/jpeg', 'image/png', 'image/webp', 'video/mp4'])
+on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists site_admin_insert on storage.objects;
+create policy site_admin_insert on storage.objects for insert to authenticated with check (bucket_id = 'site' and public.is_admin());
+drop policy if exists site_admin_update on storage.objects;
+create policy site_admin_update on storage.objects for update to authenticated using (bucket_id = 'site' and public.is_admin());
+drop policy if exists site_admin_delete on storage.objects;
+create policy site_admin_delete on storage.objects for delete to authenticated using (bucket_id = 'site' and public.is_admin());
+drop policy if exists site_admin_read on storage.objects;
+create policy site_admin_read on storage.objects for select to authenticated using (bucket_id = 'site' and public.is_admin());
