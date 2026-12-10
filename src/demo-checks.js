@@ -432,7 +432,7 @@
         kind === 'trunk'
           ? `${more ? 'More' : 'Less'} forward lean than the model (${d.you}° vs ${d.model}°)`
           : kind === 'knee' || kind === 'hip' || kind === 'elbow'
-            ? `${JOINT_LABEL[kind]} ${d.you}° vs ${d.model}°: ${more ? (kind === 'elbow' ? 'not bending as far' : 'not as deep') : 'bending further'} than the model`
+            ? `${JOINT_LABEL[kind]} ${d.you}° vs ${d.model}°: ${more ? (kind === 'elbow' ? 'not bending as far as the model' : 'not as deep as the model') : 'bending further than the model'}`
             : '';
       bottom.push({ ...d, label: JOINT_LABEL[kind], text });
     }
