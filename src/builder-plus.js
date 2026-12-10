@@ -110,7 +110,17 @@
         const clash = P.conflict(i.name, { injuries });
         const missing = !fits(i.name, kit);
         if ((clash && clash.level === 'bad') || missing) {
-          const alt = swapOptions(i.name, { equipment: kit, injuries, limit: 1 })[0];
+          const used = new Set(items(a.plan).map((x) => x.i.name));
+          const opts = swapOptions(i.name, { equipment: kit, injuries, limit: 8 });
+          const alt = opts.find((o) => !used.has(o.name));
+          if (!alt && opts.length) {
+            // The only safe option is already in this session: drop the repeat and add a set to the one there.
+            const keep = items(a.plan).find((x) => x.i !== i && opts.some((o) => o.name === x.i.name));
+            if (keep) keep.i.sets = Math.min((keep.i.sets || 1) + 1, 8);
+            b.items = b.items.filter((x) => x !== i);
+            changes.add(`${i.name} taken out (${clash ? clash.reason : 'Not in their equipment'}); ${opts[0].name} already covers it`);
+            continue;
+          }
           if (alt) {
             const why = clash ? clash.reason : 'Not in their equipment';
             changes.add(`${i.name} → ${alt.name} (${why})`);

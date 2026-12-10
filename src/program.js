@@ -438,6 +438,10 @@
       source: ['manual', 'generator', 'claude'].includes(input.source) ? input.source : 'manual',
       createdAt: Number(input.createdAt) || Date.now(),
       // Who the generator built it for (sport, position, level, age group, goal), used by checkProgram.
+      // Plan library and quick survey (planlib.js, survey.js): where it came from and its mix of emphases.
+      ...(input.libraryId ? { libraryId: String(input.libraryId).slice(0, 60) } : {}),
+      ...(Array.isArray(input.emphases) && input.emphases.length ? { emphases: input.emphases.slice(0, 3).map((x) => ({ key: String(x.key || '').slice(0, 20), share: Math.max(0, Math.min(100, Math.round(Number(x.share) || 0))) })) } : {}),
+      ...(input.survey && typeof input.survey === 'object' ? { survey: JSON.parse(JSON.stringify(input.survey)) } : {}),
       ...(input.builtFor && typeof input.builtFor === 'object' ? { builtFor: { sport: String(input.builtFor.sport || 'other'), position: String(input.builtFor.position || ''), experience: String(input.builtFor.experience || 'intermediate'), ageGroup: input.builtFor.ageGroup || null, goal: String(input.builtFor.goal || 'general') } } : {}),
     };
   }
@@ -1215,7 +1219,9 @@
       if (strength.length) blocks.push({ type: 'strength', items: strength });
       const coreList = prof.rot >= 0.5 ? (v % 2 ? ['Pallof press', 'Half-kneeling Pallof press', 'Dead bug', 'Plank'] : ['Side plank', 'Landmine rotation', 'Russian twist', 'Dead bug']) : v % 2 ? ['Pallof press', 'Dead bug', 'Plank'] : ['Side plank', 'Hanging leg raise', 'Ab wheel rollout'];
       add('core', [pick(coreList, used), focus.has('core') ? pick(['Hollow hold', 'Bird dog', 'Russian twist'], used) : null], {}, WHY.core);
-      if (wantsCond && kind === 'full' && days <= 3) {
+      // Conditioning goes on full-body days in 3-day weeks; when conditioning is the goal or a focus it also goes
+      // on upper-body days of 4+ day splits (legs are fresh for it, and lower days stay about speed and strength).
+      if (wantsCond && ((kind === 'full' && days <= 3) || (kind === 'upper' && (goal === 'endurance' || focus.has('conditioning'))))) {
         const c = prof.cond.find((n) => ok(n) && !used.has(n));
         if (c) add('conditioning', [c], {}, WHY.cond);
       }

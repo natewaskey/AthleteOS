@@ -1684,6 +1684,8 @@
     if (role() === 'athlete' && SM.autoAdapt(state, me(), today())) save();
     // Form-check faults add drills and hold weights on upcoming sessions (and undo them once fixed).
     if (window.FormPlan && state.athletes.reduce((ch, a) => window.FormPlan.syncAthlete(state, a, today()) || ch, false)) save();
+    // Team plans follow their program, groups and roster: changed plans update athletes' upcoming sessions.
+    if (window.TeamPlanUI && role() === 'coach') TeamPlanUI.autoSync();
     renderChrome();
     const view = $('#view');
     // New page: let its sections rise in once (plain re-renders of the same page don't animate).
@@ -2885,6 +2887,8 @@
 
   if (window.WhatsNew) WhatsNew.init({ icon, esc });
   Programs.init({ C, state: () => state, save, render, go, toast, esc, role, me, solo, athleteById, athleteName, coachName, units, U, sportOptions, fmtDate });
+  if (window.TeamPlanUI) TeamPlanUI.init({ ...shared, activeStaff });
+  if (window.PlanLibUI) PlanLibUI.init({ ...shared, activeStaff });
   Live.init({ C, state: () => state, save, render, esc, units, U, role, toast, me });
 
   Plan.init({
