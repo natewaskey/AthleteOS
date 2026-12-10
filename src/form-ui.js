@@ -2078,8 +2078,7 @@
   // One rep as a list of poses, normalised: ankle at the origin, leg length = 1, facing right.
   function repTrack(result, frames, aspect) {
     const reps = result.reps || [];
-    const asked = repN ? reps.find((r) => r.n === repN) : null;
-    const best = asked || (reps.length ? reps.reduce((a, b) => ((b.score ?? 0) > (a.score ?? 0) ? b : a)) : null);
+    const best = reps.length ? reps.reduce((a, b) => ((b.score ?? 0) > (a.score ?? 0) ? b : a)) : null;
     const [from, to] = best ? [best.start, best.end] : [0, frames.length - 1];
     const L = (result.L && result.L.leg) || 0.4;
     const f0 = M.joints(frames[from], result.side, aspect);
@@ -2236,7 +2235,8 @@
     const frames = (result.framesRef || data.frames || []).filter((f) => f && f.lm && f.lm.length >= 33);
     if (frames.length < 3) return ctx.toast('Not enough tracked frames for a 3D replay.');
     const reps = result.reps || [];
-    const best = reps.length ? reps.reduce((a, b) => ((b.score ?? 0) > (a.score ?? 0) ? b : a)) : null;
+    const asked = repN ? reps.find((r) => r.n === repN) : null;
+    const best = asked || (reps.length ? reps.reduce((a, b) => ((b.score ?? 0) > (a.score ?? 0) ? b : a)) : null);
     const range = { rep: best ? [best.start, best.end] : [0, frames.length - 1], all: [0, frames.length - 1] };
     const aspect = data.aspect || 16 / 9;
     // one scale and origin for the whole clip, so the figure moves through space
