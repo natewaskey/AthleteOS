@@ -155,7 +155,8 @@ form.join button { justify-self: start; }
 .creds { margin: 24px 0 0; display: grid; border-top: 1px solid var(--line); }
 .creds div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .creds dt { font: 600 11px/1.9 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-.creds dd { margin: 0; font-size: 15.5px; line-height: 1.6; }
+.creds dd { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--muted); }
+.creds dd b { color: var(--ink); font-size: 16px; font-weight: 600; }
 @media (max-width: 560px) { .creds div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
 .values div { padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 15px; }
