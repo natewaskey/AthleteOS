@@ -3832,3 +3832,18 @@ table.board th[scope='row'], table.board thead th:first-child { text-align: left
 .brand svg.mq-logo { width: 28px; height: 28px; }
 .auth-brand svg.mq-logo { width: 38px; height: 38px; }
 .mq-logo .mq-dot { fill: var(--logo-dot); }
+
+/* Motiq 2.0: memberships (upgrade sheet) */
+.mem-compare { width: 100%; margin: .4rem 0 .9rem; font-size: .9rem; }
+.mem-compare th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: .88rem; color: var(--text); font-weight: 500; }
+.mem-compare td { text-align: center; white-space: nowrap; }
+.mem-compare thead th:not(:first-child) { text-align: center; }
+.mem-compare td:last-child { color: var(--accent); font-weight: 600; }
+.mem-prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .3rem 0 .6rem; }
+.mem-price { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .75rem .4rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; text-align: center; min-height: 44px; }
+.mem-price b { font: 700 1.35rem var(--font-display, inherit); letter-spacing: 0; }
+.mem-price span { font-size: .78rem; color: var(--muted); }
+.mem-price small { font-size: .72rem; color: var(--good); }
+.mem-price.best { border: 1px solid transparent; background: linear-gradient(var(--surface-solid, var(--surface)), var(--surface-solid, var(--surface))) padding-box, var(--grad, var(--accent)) border-box; box-shadow: var(--glow, none); }
+.mem-price:hover, .mem-price:focus-visible { border-color: var(--accent); }
+@media (max-width: 420px) { .mem-prices { grid-template-columns: minmax(0, 1fr); } .mem-price { flex-direction: row; justify-content: space-between; padding: .65rem .9rem; } .mem-price span { flex: 1; text-align: left; padding-left: .6rem; } }

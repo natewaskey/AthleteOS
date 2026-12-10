@@ -6,10 +6,20 @@
   'use strict';
 
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '1.9.0';
+  const VERSION = '2.0.0';
   const SEEN_KEY = 'motiq.seenVersion';
 
   const RELEASES = [
+    {
+      version: '2.0.0',
+      date: '2026-12-10',
+      title: 'Motiq Free and Motiq Pro',
+      items: [
+        ['target', 'A free plan for every athlete', 'Your own sport-matched program, 3 form checks a month, logging, recovery and progress. Everything is still free during the beta.'],
+        ['bolt', 'Motiq Pro', 'Unlimited form checks and programs: $9.99 a month, $79 a year, or $29 for a 4-month season. Founding beta prices; billing opens soon.'],
+        ['users', 'Parents pay, teams cover their roster', 'Athletes under 18 never see a payment screen: a parent unlocks Pro from their own account. A paid Team plan includes Pro for every athlete.'],
+      ],
+    },
     {
       version: '1.9.0',
       date: '2026-12-10',

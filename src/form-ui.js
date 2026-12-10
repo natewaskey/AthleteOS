@@ -1919,6 +1919,8 @@
     errEl.hidden = true;
     if (!file && !picked) return showError('Record or choose a video first.');
     if (!root.Pose) return showError('Pose detection is not available in this browser.');
+    // Motiq Free: a few form checks a month (Motiq 2.0). Always allowed while billing is off.
+    if (root.Membership && !(await root.Membership.beforeFormCheck())) return;
     const prog = $('#analyze-progress', form);
     const bar = $('.progress i', prog);
     const status = $('[data-status]', prog);
@@ -1997,6 +1999,7 @@
       storeSummary(an, result);
       ctx.state().analyses.push(an);
       ctx.save();
+      if (root.Membership) root.Membership.usedFormCheck();
       const bg = controller.background;
       job = null;
       if (form.closest('dialog') && form.closest('dialog').open) form.closest('dialog').close();

@@ -881,7 +881,7 @@
           ${window.BuilderPlusUI ? BuilderPlusUI.equipmentCard(a) : ''}
           ${window.FormPlus ? FormPlus.fastCard(state.settings.fastMode) : ''}
           ${window.Legal ? Legal.trustCard() : ''}
-          ${window.Plans ? Plans.card() : ''}
+          ${window.Membership ? Membership.card() : window.Plans ? Plans.card() : ''}
           ${window.Beta ? Beta.card() : ''}
           ${window.AdminUI ? AdminUI.card() : ''}
           ${window.Wearables ? Wearables.devicesCard() : ''}
@@ -2876,6 +2876,7 @@
     });
   if (window.Legal) Legal.init(shared);
   if (window.Plans) Plans.init(shared);
+  if (window.Membership) Membership.init(shared);
   if (window.Beta) Beta.init(shared);
   Help.init(shared);
   Library.init(shared);

@@ -5,22 +5,34 @@
 // Routes (under /functions/v1/billing):
 //   POST /checkout {team, plan, period}   signed-in coach (or solo athlete for "plus") -> { url } to Stripe Checkout
 //   POST /portal {team}                   signed-in coach -> { url } to the Stripe customer portal (cancel, change card)
-//   POST /webhook                         Stripe events: keeps public.subscriptions in step
+//   POST /pro/checkout {period, child?}   Motiq Pro for an athlete (Motiq 2.0). period: month | year | season.
+//                                         Without child: the signed-in athlete buys for themselves (refused when a
+//                                         parent manages them). With child (a parent code): that parent buys for
+//                                         the athlete they manage.
+//   POST /pro/portal {child?}             the payer -> { url } to the Stripe customer portal
+//   POST /webhook                         Stripe events: keeps public.subscriptions and public.pro_memberships in step
 //
 // Secrets (Edge Functions -> Secrets):
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
-//   STRIPE_PRICE_PLUS_MONTH, STRIPE_PRICE_TEAM_MONTH, STRIPE_PRICE_TEAM_SEASON, STRIPE_PRICE_SCHOOL_YEAR (Stripe price ids)
+//   STRIPE_PRICE_PRO_MONTH, STRIPE_PRICE_PRO_YEAR (recurring), STRIPE_PRICE_PRO_SEASON (one-time, 4 months)
+//   STRIPE_PRICE_TEAM_MONTH, STRIPE_PRICE_TEAM_SEASON, STRIPE_PRICE_SCHOOL_YEAR (Stripe price ids)
 //   APP_URL: where Stripe sends people back, e.g. https://getmotiq.app/
 // Then set app_config.billing_enabled = true in the SQL editor to start enforcing plans.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import Stripe from 'npm:stripe@16.12.0';
 
 const PRICES: Record<string, string | undefined> = {
-  'plus:month': Deno.env.get('STRIPE_PRICE_PLUS_MONTH'),
+  'plus:month': Deno.env.get('STRIPE_PRICE_PRO_MONTH') || Deno.env.get('STRIPE_PRICE_PLUS_MONTH'),
   'team:month': Deno.env.get('STRIPE_PRICE_TEAM_MONTH'),
   'team:season': Deno.env.get('STRIPE_PRICE_TEAM_SEASON'),
   'school:year': Deno.env.get('STRIPE_PRICE_SCHOOL_YEAR'),
 };
+const PRO_PRICES: Record<string, string | undefined> = {
+  month: Deno.env.get('STRIPE_PRICE_PRO_MONTH'),
+  year: Deno.env.get('STRIPE_PRICE_PRO_YEAR'),
+  season: Deno.env.get('STRIPE_PRICE_PRO_SEASON'),
+};
+const SEASON_DAYS = 122; // the season pass: 4 months, paid once, no auto-renew
 
 function cors(req: Request): Record<string, string> {
   return {
@@ -49,7 +61,38 @@ Deno.serve(async (req) => {
     } catch {
       return json(req, 400, { error: 'Bad signature' });
     }
-    if (event.type.startsWith('customer.subscription.')) {
+    if (event.type.startsWith('customer.subscription.') && (event.data.object as Stripe.Subscription).metadata.kind === 'pro') {
+      // Motiq Pro monthly or yearly.
+      const s = event.data.object as Stripe.Subscription;
+      await admin.from('pro_memberships').upsert({
+        user_id: s.metadata.user,
+        plan: 'pro',
+        period: s.metadata.period === 'year' ? 'year' : 'month',
+        status: event.type === 'customer.subscription.deleted' ? 'canceled' : s.status,
+        current_period_end: new Date(s.current_period_end * 1000).toISOString(),
+        payer: s.metadata.payer || s.metadata.user,
+        stripe_customer: String(s.customer),
+        stripe_subscription: s.id,
+        updated_at: new Date().toISOString(),
+      });
+    } else if (event.type === 'checkout.session.completed' && (event.data.object as Stripe.Checkout.Session).metadata?.kind === 'pro-season') {
+      // The season pass is a one-time payment: 4 months from today, or added on to time already paid for.
+      const cs = event.data.object as Stripe.Checkout.Session;
+      const user = cs.metadata!.user;
+      const { data: had } = await admin.from('pro_memberships').select('current_period_end, status').eq('user_id', user).maybeSingle();
+      const from = had?.current_period_end && had.status !== 'canceled' && new Date(had.current_period_end) > new Date() ? new Date(had.current_period_end) : new Date();
+      await admin.from('pro_memberships').upsert({
+        user_id: user,
+        plan: 'pro',
+        period: 'season',
+        status: 'active',
+        current_period_end: new Date(from.getTime() + SEASON_DAYS * 86400000).toISOString(),
+        payer: cs.metadata!.payer || user,
+        stripe_customer: cs.customer ? String(cs.customer) : null,
+        stripe_subscription: null,
+        updated_at: new Date().toISOString(),
+      });
+    } else if (event.type.startsWith('customer.subscription.')) {
       const s = event.data.object as Stripe.Subscription;
       const team = s.metadata.team, plan = s.metadata.plan;
       if (team && plan) {
@@ -72,6 +115,50 @@ Deno.serve(async (req) => {
   const { data: u } = await admin.auth.getUser(jwt);
   if (!u?.user) return json(req, 401, { error: 'Sign in first.' });
   const body = await req.json().catch(() => ({}));
+
+  // ---- Motiq Pro (athlete memberships) ----
+  if (path === '/pro/checkout' || path === '/pro/portal') {
+    // Who the membership is for. A parent passes their athlete's parent code; an athlete buys for themselves.
+    let user = u.user.id;
+    if (body.child) {
+      const { data: g } = await admin.from('guardian_links').select('team_id, athlete_id, guardian').eq('code', String(body.child).trim().toUpperCase()).maybeSingle();
+      if (!g || g.guardian !== u.user.id) return json(req, 403, { error: 'Only the parent who manages this athlete can do that.' });
+      const { data: tm } = await admin.from('team_members').select('user_id').eq('team_id', g.team_id).eq('athlete_id', g.athlete_id).eq('role', 'athlete').limit(1).maybeSingle();
+      if (!tm) return json(req, 404, { error: 'That athlete hasn’t finished joining yet.' });
+      user = tm.user_id;
+    }
+    if (path === '/pro/portal') {
+      const { data: m } = await admin.from('pro_memberships').select('stripe_customer, payer').eq('user_id', user).maybeSingle();
+      if (!m?.stripe_customer || (m.payer && m.payer !== u.user.id)) return json(req, 404, { error: 'No membership paid from this account.' });
+      const p = await stripe.billingPortal.sessions.create({ customer: m.stripe_customer, return_url: `${appUrl}#settings` });
+      return json(req, 200, { url: p.url });
+    }
+    if (!body.child) {
+      // Under 18s don't pay themselves: once a parent manages them, the parent buys.
+      const { data: links } = await admin.from('team_members').select('team_id, athlete_id').eq('user_id', user).not('athlete_id', 'is', null);
+      for (const l of links || []) {
+        const { data: g } = await admin.from('guardian_links').select('guardian').eq('team_id', l.team_id).eq('athlete_id', l.athlete_id).maybeSingle();
+        if (g) return json(req, 403, { error: 'A parent or guardian buys Pro for you from their parent account.' });
+      }
+      if (body.minor) return json(req, 403, { error: 'A parent or guardian buys Pro for you from their parent account.' });
+    }
+    const period = ['month', 'year', 'season'].includes(body.period) ? body.period : 'month';
+    const price = PRO_PRICES[period];
+    if (!price) return json(req, 400, { error: 'That option isn’t available yet.' });
+    const meta = { kind: period === 'season' ? 'pro-season' : 'pro', user, payer: u.user.id, period };
+    const session = await stripe.checkout.sessions.create({
+      mode: period === 'season' ? 'payment' : 'subscription',
+      line_items: [{ price, quantity: 1 }],
+      customer_email: u.user.email,
+      allow_promotion_codes: true, // founding member codes
+      metadata: meta,
+      ...(period === 'season' ? { customer_creation: 'always' as const } : { subscription_data: { metadata: meta } }),
+      success_url: `${appUrl}#settings?billing=done`,
+      cancel_url: `${appUrl}#settings`,
+    });
+    return json(req, 200, { url: session.url });
+  }
+
   const { data: m } = await admin.from('team_members').select('role, teams(solo, name)').eq('team_id', body.team).eq('user_id', u.user.id).maybeSingle();
   const solo = !!(m as any)?.teams?.solo;
   if (!m || (m.role !== 'coach' && !(solo && body.plan === 'plus'))) return json(req, 403, { error: 'Only the team’s coach can manage its plan.' });
