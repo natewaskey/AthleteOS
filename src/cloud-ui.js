@@ -183,7 +183,7 @@
   // Sign in and Create account are separate forms; one shows at a time.
   let authView = 'in';
   let authError = ''; // why the last sign in or sign up failed, shown under the form
-  const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22 L11 10 L16 18 L21 8 L28 22"/></svg>';
+  const LOGO = '<svg class="mq-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="mqLa" gradientUnits="userSpaceOnUse" x1="4" y1="23" x2="28" y2="9"><stop offset="0" style="stop-color:var(--logo-a,#5b8cff)"/><stop offset=".55" style="stop-color:var(--logo-b,#38e8ff)"/><stop offset="1" style="stop-color:var(--logo-c,#b08cff)"/></linearGradient><linearGradient id="mqFa" gradientUnits="userSpaceOnUse" x1="0" y1="9" x2="0" y2="24"><stop offset="0" style="stop-color:var(--logo-b,#38e8ff);stop-opacity:.55"/><stop offset="1" style="stop-color:var(--logo-a,#5b8cff);stop-opacity:0"/></linearGradient></defs><path class="mq-fill" d="M4 23 L11 11 L16 19 L21 9 L28 23 Z" fill="url(#mqFa)" stroke="none"/><path class="mq-line" d="M4 23 L11 11 L16 19 L21 9 L28 23" fill="none" stroke="url(#mqLa)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle class="mq-dot" cx="21" cy="9" r="2.3" fill="#fff"/></svg>';
   const pw = (name, auto, label) => `<label class="auth-field">${label}
       <span class="pw-wrap"><input type="password" name="${name}" autocomplete="${auto}" minlength="6" required ${auto === 'new-password' ? 'data-pw-meter' : ''}/>
       <button type="button" class="pw-peek" data-cloud="peek" aria-label="Show password">Show</button></span></label>`;

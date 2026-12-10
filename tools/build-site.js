@@ -44,6 +44,8 @@ function shell({ title, desc, url, og, page, rel, nav, body, extraScripts = '' }
 <meta property="og:url" content="https://getmotiq.app/${url}" />
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="canonical" href="https://getmotiq.app/${url}" />
+<link rel="icon" href="${rel}favicon.ico" sizes="48x48" />
+<link rel="icon" href="${rel}favicon-96.png" type="image/png" sizes="96x96" />
 <link rel="icon" href="${rel}icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="${rel}apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -55,7 +57,7 @@ function shell({ title, desc, url, og, page, rel, nav, body, extraScripts = '' }
 <a class="skip" href="#main">Skip to content</a>
 ${FILTERS}
 <header class="top"><div class="wrap">
-  <a class="brand" href="/" aria-label="Motiq home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22 L11 10 L16 18 L21 8 L28 22"/></svg>Motiq <span class="beta">Beta</span></a>
+  <a class="brand" href="/" aria-label="Motiq home"><svg class="mq-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="mqLw" gradientUnits="userSpaceOnUse" x1="4" y1="23" x2="28" y2="9"><stop offset="0" style="stop-color:var(--logo-a,#5b8cff)"/><stop offset=".55" style="stop-color:var(--logo-b,#38e8ff)"/><stop offset="1" style="stop-color:var(--logo-c,#b08cff)"/></linearGradient><linearGradient id="mqFw" gradientUnits="userSpaceOnUse" x1="0" y1="9" x2="0" y2="24"><stop offset="0" style="stop-color:var(--logo-b,#38e8ff);stop-opacity:.55"/><stop offset="1" style="stop-color:var(--logo-a,#5b8cff);stop-opacity:0"/></linearGradient></defs><path class="mq-fill" d="M4 23 L11 11 L16 19 L21 9 L28 23 Z" fill="url(#mqFw)" stroke="none"/><path class="mq-line" d="M4 23 L11 11 L16 19 L21 9 L28 23" fill="none" stroke="url(#mqLw)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle class="mq-dot" cx="21" cy="9" r="2.3" fill="#fff"/></svg>Motiq <span class="beta">Beta</span></a>
   <nav class="links" aria-label="Sections">${nav}</nav>
   <a class="btn sm" href="${rel}?start" data-open-label="Open the app">Sign in</a>
 </div></header>
