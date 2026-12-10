@@ -3818,3 +3818,17 @@ table.board th[scope='row'], table.board thead th:first-child { text-align: left
 .room-set { display: inline-flex; align-items: center; gap: 0.25rem; border: 1px solid var(--border); border-radius: 10px; padding: 0.2rem 0.35rem; }
 .room-set input[type='checkbox'] { width: auto; margin: 0; }
 .room-set input[type='number'] { width: 3.8rem; padding: 0.3rem 0.4rem; }
+
+/* =====================================================================
+   v9 logo: "Live chart" neon mark (the zigzag M as a glowing chart:
+   gradient line, soft fill under it, bright dot on the top peak).
+   ===================================================================== */
+:root { --logo-a: #2f5bff; --logo-b: #0a9fd0; --logo-c: #6b4fe0; --logo-dot: #141a2e; --logo-glow: rgba(10, 159, 208, .35); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) { --logo-a: #5b8cff; --logo-b: #38e8ff; --logo-c: #b08cff; --logo-dot: #ffffff; --logo-glow: rgba(56, 232, 255, .6); }
+}
+:root[data-theme='dark'], :root[data-display='black'], :root[data-display='contrast'] { --logo-a: #5b8cff; --logo-b: #38e8ff; --logo-c: #b08cff; --logo-dot: #ffffff; --logo-glow: rgba(56, 232, 255, .6); }
+.brand svg.mq-logo, .auth-brand svg.mq-logo { overflow: visible; filter: drop-shadow(0 0 2px var(--logo-b)) drop-shadow(0 0 8px var(--logo-glow)); }
+.brand svg.mq-logo { width: 28px; height: 28px; }
+.auth-brand svg.mq-logo { width: 38px; height: 38px; }
+.mq-logo .mq-dot { fill: var(--logo-dot); }
