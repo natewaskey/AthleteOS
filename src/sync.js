@@ -683,6 +683,25 @@
     return path;
   }
 
+  // Website photos and videos (Motiq 1.9): public bucket "site", admins only (the database checks).
+  async function uploadSite(path, body, type = 'application/octet-stream') {
+    if (!enabled() || !mem.auth || !path) throw new Error('Not signed in');
+    await freshToken();
+    const res = await fetch(`${CFG.url}/storage/v1/object/site/${path}`, { method: 'POST', headers: { apikey: CFG.key, Authorization: `Bearer ${mem.auth.access_token}`, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=31536000' }, body });
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      const err = new Error(/bucket not found/i.test(t) ? 'Website storage isn’t set up yet (run supabase/schema.sql).' : /exceeded|too large|413/i.test(t + res.status) ? 'That file is too big (50 MB at most).' : `Upload failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return `${CFG.url}/storage/v1/object/public/site/${path}`;
+  }
+  async function removeSite(paths) {
+    if (!enabled() || !mem.auth || !paths || !paths.length) return;
+    await freshToken();
+    await fetch(`${CFG.url}/storage/v1/object/site`, { method: 'DELETE', headers: { apikey: CFG.key, Authorization: `Bearer ${mem.auth.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: paths }) }).catch(() => {});
+  }
+
   async function downloadMedia(path) {
     if (!enabled() || !mem.auth || !path) return null;
     await freshToken();
@@ -746,5 +765,5 @@
   // Signed-in REST call against this project (tables, RPCs, edge functions): api('/rest/v1/...', { method, body }).
   const api = (path, opts) => http(path, opts);
 
-  root.Cloud = { init, api, mediaPath, uploadMedia, downloadMedia, removeMedia, access, publicConfig, status, signUp, signIn, signInWithGoogle, hasProvider, guardianCode, guardianLookup, guardianSet, myChildren, awaitingParent, signOut, resetPassword, updatePassword, skipRecovery, memberships, resume, createTeam, joinTeam, claimNewAthlete, inviteCode, logins, newCodes, leaveTeam, syncNow, changed, aiAuth, team: () => mem.team || null, consentsMap, coachParentCode, attestConsent, deleteTeam, redeemPilot, enabled, aiAvailable: () => aiReady !== false, checkAI };
+  root.Cloud = { init, api, mediaPath, uploadMedia, uploadSite, removeSite, downloadMedia, removeMedia, access, publicConfig, status, signUp, signIn, signInWithGoogle, hasProvider, guardianCode, guardianLookup, guardianSet, myChildren, awaitingParent, signOut, resetPassword, updatePassword, skipRecovery, memberships, resume, createTeam, joinTeam, claimNewAthlete, inviteCode, logins, newCodes, leaveTeam, syncNow, changed, aiAuth, team: () => mem.team || null, consentsMap, coachParentCode, attestConsent, deleteTeam, redeemPilot, enabled, aiAvailable: () => aiReady !== false, checkAI };
 })(typeof window !== 'undefined' ? window : globalThis);
