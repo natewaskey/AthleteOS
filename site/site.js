@@ -161,7 +161,7 @@
       var html = photoHTML(p);
       if (!el.hasAttribute('data-default')) el.setAttribute('data-default', el.innerHTML);
       el.innerHTML = html || el.getAttribute('data-default');
-      el.classList.toggle('has-photo', !!html);
+      el.classList.toggle('has-photo', !!el.querySelector('img'));
       if (el.hasAttribute('data-photo-optional')) el.hidden = !html;
     });
     // Lists: the admin's list replaces the page's own when there is one.
