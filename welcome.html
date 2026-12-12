@@ -25,7 +25,7 @@
 <link rel="preload" as="image" href="site/media/hero.jpg" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Barlow+Condensed:ital,wght@1,700&display=swap" />
 <link rel="stylesheet" href="site/site.css" />
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Motiq","applicationCategory":"HealthApplication","operatingSystem":"Web, iOS, Android","url":"https://getmotiq.app/","description":"Training programs built around each athlete, form checks from a phone video, and a coach view of the whole team.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Motiq","applicationCategory":"HealthApplication","operatingSystem":"Web, iOS, Android","url":"https://getmotiq.app/","description":"Training programs built around each athlete, form checks from a phone video, and a coach view of the whole team.","offers":[{"@type":"Offer","name":"Motiq Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Motiq Pro","price":"9.99","priceCurrency":"USD"}]}</script>
 </head>
 <body data-page="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -112,7 +112,7 @@
     <div class="who-grid">
       <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span data-edit="who.par1-title">You stay in control</span></h3><p data-edit="who.par1">Athletes under 18 need a parent’s OK before a coach sees health details like soreness or sleep. Under 13s use an account a parent sets up.</p></div>
       <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg><span data-edit="who.par2-title">Safe training for young athletes</span></h3><p data-edit="who.par2">Loads, jump counts and rest follow published youth guidelines, and every program is checked against them.</p></div>
-      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span data-edit="who.par3-title">No ads, ever</span></h3><p data-edit="who.par3">Motiq is free for athletes and never sells data or shows ads.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span data-edit="who.par3-title">No ads, ever</span></h3><p data-edit="who.par3b">Every athlete gets a free plan, and Motiq never sells data or shows ads.</p></div>
       <div class="card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span data-edit="who.par4-title">Download or delete anytime</span></h3><p data-edit="who.par4">Everything an athlete has logged can be downloaded or deleted from Settings.</p></div>
     </div>
     <div class="cta"><a class="btn primary" href="parents/">A guide for parents</a><a class="btn" href="#safety">How we keep athletes safe</a></div>
@@ -281,7 +281,7 @@
       <tr><th scope="row">Testing</th><td>Clipboard, stopwatch and typing it up later</td><td class="us">Camera jump and sprint timing, norms and progress</td></tr>
       <tr><th scope="row">Team messages</th><td>A separate chat app</td><td class="us">Announcements and quick questions inside the app</td></tr>
       <tr><th scope="row">Parents</th><td>Permission slips</td><td class="us">Parent consent in the app, changeable anytime</td></tr>
-      <tr><th scope="row">Cost to athletes</th><td>Often a paid app each</td><td class="us">Always free</td></tr>
+      <tr><th scope="row">Cost to athletes</th><td>Often a paid app each</td><td class="us">Free plan, or everything in one for $9.99 a month</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -326,26 +326,31 @@
 
 <section id="pricing" data-name="Pricing">
   <div class="eyebrow" data-edit="pricing.eyebrow">Pricing</div>
-  <h2 data-edit="pricing.title" data-label="Title">Free during the beta. <b>Athletes are always free.</b></h2>
-  <p class="sub" data-edit="pricing.sub" data-label="Intro">Every feature is included for every team while Motiq is in beta. After the beta, coaches and schools pay for the team tools. Athletes never pay.</p>
-  <div class="bill" role="group" aria-label="Show team prices"><button type="button" data-bill="month" aria-pressed="true">Monthly</button><button type="button" data-bill="season" aria-pressed="false">Per season</button></div>
-  <div class="grid3 plans">
-    <div class="card"><h3 data-edit="pricing.p1-name">Athlete</h3><div class="price">Free</div><p data-edit="pricing.p1">Program builder, form checker, logging, recovery and progress.</p></div>
-    <div class="card hot"><span class="ribbon">Free in the beta</span><h3 data-edit="pricing.p2-name">Team</h3><div class="price" data-price-month="$40&lt;small&gt; / month&lt;/small&gt;" data-price-season="$300&lt;small&gt; / season&lt;/small&gt;">$40<small> / month</small></div><p data-edit="pricing.p2">Up to 40 athletes, command center, review queue, testing reports and exports.</p></div>
-    <div class="card"><span class="ribbon">Free in the beta</span><h3 data-edit="pricing.p3-name">School or club</h3><div class="price">$1,500<small> / year and up</small></div><p data-edit="pricing.p3">Every team, the school view across teams, and priority help.</p></div>
+  <h2 data-edit="pricing.headline" data-label="Title">Start free. <b>Go Pro when you’re ready.</b></h2>
+  <p class="sub" data-edit="pricing.intro" data-label="Intro">Every athlete gets a free plan. Motiq Pro removes the limits. Athletes under 18 never pay themselves: a parent unlocks Pro from their own account, and a team on a paid plan covers its whole roster.</p>
+  <div class="beta-price"><span class="dot" aria-hidden="true"></span><span data-edit="pricing.beta-note"><b>Founding beta pricing.</b> Billing opens soon. Until then, every feature is free for everyone.</span><a class="btn" href="#beta">Join the waitlist</a></div>
+  <div class="grid4 plans">
+    <div class="card"><h3 data-edit="pricing.free-name">Free</h3><div class="price">$0</div><p data-edit="pricing.free">Your own sport-matched program, 3 form checks a month, logging, recovery and progress.</p></div>
+    <div class="card hot"><span class="ribbon">Founding price</span><h3 data-edit="pricing.pro-name">Motiq Pro</h3>
+      <div class="price" data-price-month="$9.99&lt;small&gt; / month&lt;/small&gt;" data-price-year="$79&lt;small&gt; / year&lt;/small&gt;" data-price-season="$29&lt;small&gt; / season&lt;/small&gt;">$9.99<small> / month</small></div>
+      <div class="bill sm" role="group" aria-label="Show Motiq Pro prices"><button type="button" data-bill="month" aria-pressed="true">Monthly</button><button type="button" data-bill="year" aria-pressed="false">Yearly</button><button type="button" data-bill="season" aria-pressed="false">Season</button></div>
+      <p data-edit="pricing.pro">Unlimited form checks and programs. Yearly saves 34%. Monthly and yearly renew until you cancel; the season pass covers 4 months, paid once, and doesn’t renew.</p></div>
+    <div class="card"><h3 data-edit="pricing.team-name">Team</h3><div class="price">$69<small> / month</small></div><p data-edit="pricing.team">Or $249 a season. Up to 40 athletes, with Motiq Pro included for all of them, plus the command center, review queue and reports.</p></div>
+    <div class="card"><h3 data-edit="pricing.school-name">School or club</h3><div class="price">$1,500<small> / year</small></div><p data-edit="pricing.school">Starting price. Every team with no roster limit, Pro for every athlete, the school view and priority help.</p></div>
   </div>
   <div class="table-wrap"><table class="compare plan-table">
-    <thead><tr><th scope="col">What’s included</th><th scope="col">Athlete</th><th scope="col">Team</th><th scope="col">School or club</th></tr></thead>
+    <thead><tr><th scope="col">What’s included</th><th scope="col">Free</th><th scope="col">Motiq Pro</th><th scope="col">Team</th><th scope="col">School or club</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Program builder and daily adjustments</th><td>✓</td><td>✓</td><td>✓</td></tr>
-      <tr><th scope="row">Form checker, live coaching and demos</th><td>✓</td><td>✓</td><td>✓</td></tr>
-      <tr><th scope="row">Logging, recovery, whole-body view, progress</th><td>✓</td><td>✓</td><td>✓</td></tr>
-      <tr><th scope="row">Athletes on a team</th><td>Up to 15</td><td>Up to 40</td><td>No limit</td></tr>
-      <tr><th scope="row">Team plans, plan library and survey</th><td>–</td><td>✓</td><td>✓</td></tr>
-      <tr><th scope="row">Command center and form review queue</th><td>–</td><td>✓</td><td>✓</td></tr>
-      <tr><th scope="row">Testing reports, speed profiles and exports</th><td>–</td><td>✓</td><td>✓</td></tr>
-      <tr><th scope="row">School view across teams and staff roles</th><td>–</td><td>–</td><td>✓</td></tr>
-      <tr><th scope="row">Priority help</th><td>–</td><td>–</td><td>✓</td></tr>
+      <tr><th scope="row">Program builder and daily adjustments</th><td>1 program</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td></tr>
+      <tr><th scope="row">Form checker and rep-by-rep feedback</th><td>3 a month</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td></tr>
+      <tr><th scope="row">Logging, recovery, whole-body view, progress</th><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><th scope="row">Anything a coach assigns</th><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><th scope="row">Who pays</th><td>Nobody</td><td>Athlete, or a parent for under 18s</td><td>The coach or team</td><td>The school or club</td></tr>
+      <tr><th scope="row">Athletes a coach can add</th><td>Up to 15</td><td>–</td><td>Up to 40</td><td>No limit</td></tr>
+      <tr><th scope="row">Team plans, plan library and survey</th><td>–</td><td>–</td><td>✓</td><td>✓</td></tr>
+      <tr><th scope="row">Command center and form review queue</th><td>–</td><td>–</td><td>✓</td><td>✓</td></tr>
+      <tr><th scope="row">Testing reports, speed profiles and exports</th><td>–</td><td>–</td><td>✓</td><td>✓</td></tr>
+      <tr><th scope="row">School view across teams and staff roles</th><td>–</td><td>–</td><td>–</td><td>✓</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -368,7 +373,7 @@
         <div><dt data-edit="about.c3-label">Coaching</dt><dd data-edit="about.c3"><b>Baseball and Sports Performance</b><br/>Speed and agility · Movement imbalances · All ages</dd></div>
       </dl>
       <div class="values">
-        <div><b data-edit="about.v1-title">Athletes are always free</b><span data-edit="about.v1">Coaches and schools pay, never athletes.</span></div>
+        <div><b data-edit="about.v1b-title">A free plan for every athlete</b><span data-edit="about.v1b">Pro when you want more. Parents pay for under 18s.</span></div>
         <div><b data-edit="about.v2-title">Science you can check</b><span data-edit="about.v2">Every exercise and rule shows its source.</span></div>
         <div><b data-edit="about.v3-title">Privacy first</b><span data-edit="about.v3">No ads, no data selling, parents in the loop.</span></div>
         <div><b data-edit="about.v4-title">Built with real teams</b><span data-edit="about.v4">New features are tested with athletes first.</span></div>
@@ -393,7 +398,8 @@
   <div class="eyebrow" data-edit="faq.eyebrow">Questions</div>
   <h2 data-edit="faq.title" data-label="Title">Frequently <b>asked</b></h2>
   <div class="faq" data-list="faq">
-    <details><summary>Is Motiq really free?</summary><p>Yes for athletes, always. During the beta it’s free for coaches and teams too. Team plans start after the beta.</p></details>
+    <details><summary>Is Motiq free?</summary><p>Yes. Every athlete gets a free plan with their own program and 3 form checks a month. Motiq Pro ($9.99 a month, $79 a year or $29 a season) removes the limits. During the beta everything is free for everyone.</p></details>
+    <details><summary>Who pays for athletes under 18?</summary><p>A parent or guardian, from their own Motiq parent account. The athlete never sees a payment screen. If the team is on a paid Team plan, Pro is already included.</p></details>
     <details><summary>Do I need to download an app?</summary><p>No. Motiq runs in any phone or computer browser. You can add it to your home screen so it opens like an app, and it keeps working without signal.</p></details>
     <details><summary>Is my video private?</summary><p>The form checker runs on your phone. When you’re signed in, your videos back up to a private cloud folder only your login can open, and your coach sees one only if you share it. Delete a check and the cloud copy goes too. We never sell data or show ads.</p></details>
     <details><summary>What sports does it work for?</summary><p>More than 50 sports and activities, with position-specific programs for team sports like football, soccer, basketball, baseball and volleyball.</p></details>

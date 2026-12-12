@@ -449,9 +449,10 @@
     if (!children.length) return '';
     return `<div class="card parent-list" style="text-align:left;margin:1rem 0">
       <h3 style="margin-top:0">Your athletes</h3>
-      ${children.map((c) => `<div class="row" style="align-items:center;padding:.5rem 0;border-top:1px solid var(--border)">
+      ${children.map((c) => `<div class="row" style="align-items:center;flex-wrap:wrap;padding:.5rem 0;border-top:1px solid var(--border)">
           <div style="flex:1;min-width:0"><strong>${esc(c.athlete_name || 'Athlete')}</strong><div class="small muted">${esc(c.team_name || 'Team')}</div></div>
           ${c.consent_at ? `<span class="pill good">Sharing approved</span><button class="btn btn-sm btn-ghost" data-cloud="parent-set" data-code="${esc(c.code)}" data-agree="0">Withdraw</button>` : `<span class="pill warn">Not sharing</span><button class="btn btn-sm btn-primary" data-cloud="parent-set" data-code="${esc(c.code)}" data-agree="1">Approve</button>`}
+          ${root.Membership ? root.Membership.parentRow(c.code) : ''}
         </div>`).join('')}
       <p class="hint" style="margin-bottom:0">Withdrawing stops coaches seeing their check-ins, workouts and videos straight away.</p>
     </div>`;

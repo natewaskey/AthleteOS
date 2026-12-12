@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const node = typeof module !== 'undefined' && module.exports;
-  const VERSION = '2026-11-04'; // bump when privacy.html or terms.html change in a way that matters
+  const VERSION = '2026-12-12'; // bump when privacy.html or terms.html change in a way that matters
   const KEY = 'motiq:legal';
   const MIN_AGE = 13;
 

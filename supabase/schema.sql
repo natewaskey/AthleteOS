@@ -1458,3 +1458,114 @@ drop policy if exists site_admin_delete on storage.objects;
 create policy site_admin_delete on storage.objects for delete to authenticated using (bucket_id = 'site' and public.is_admin());
 drop policy if exists site_admin_read on storage.objects;
 create policy site_admin_read on storage.objects for select to authenticated using (bucket_id = 'site' and public.is_admin());
+
+-- ---------------------------------------------------------------------------------------------
+-- Motiq 2.0: athlete memberships (Free and Motiq Pro). Still OFF until app_config.billing_enabled
+-- is true: until then my_membership() answers 'full' and nothing is limited.
+--   * A membership belongs to the athlete's login (user_id). Whoever paid is the payer: the athlete
+--     themselves (18+) or the parent/guardian who manages them (under 18).
+--   * Athletes on a team with a paid Team or School plan get Pro included (nobody pays twice).
+--   * Free: free_form_checks form checks a calendar month (counted here) and free_programs programs
+--     they build themselves (checked in the app).
+--   * Only the billing edge function (service role) writes pro_memberships.
+-- ---------------------------------------------------------------------------------------------
+alter table public.app_config add column if not exists free_form_checks int not null default 3;
+alter table public.app_config add column if not exists free_programs int not null default 1;
+
+create table if not exists public.pro_memberships (
+  user_id uuid primary key references auth.users on delete cascade,
+  plan text not null default 'pro' check (plan in ('pro')),
+  period text not null default 'month' check (period in ('month', 'year', 'season')),
+  status text not null default 'active', -- Stripe status: active, trialing, past_due, canceled
+  current_period_end timestamptz,
+  payer uuid references auth.users on delete set null,
+  stripe_customer text,
+  stripe_subscription text,
+  updated_at timestamptz not null default now()
+);
+alter table public.pro_memberships enable row level security;
+drop policy if exists pro_memberships_read on public.pro_memberships;
+create policy pro_memberships_read on public.pro_memberships for select using (user_id = auth.uid() or payer = auth.uid());
+
+create table if not exists public.feature_usage (
+  user_id uuid not null references auth.users on delete cascade,
+  month text not null,   -- 'YYYY-MM' (UTC)
+  feature text not null, -- 'form_check'
+  used int not null default 0,
+  primary key (user_id, month, feature)
+);
+alter table public.feature_usage enable row level security;
+drop policy if exists feature_usage_read on public.feature_usage;
+create policy feature_usage_read on public.feature_usage for select using (user_id = auth.uid());
+
+-- Paid membership that's active now (3 days' grace after a missed renewal, like team plans).
+create or replace function public.pro_active(u uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from pro_memberships m where m.user_id = u and m.status in ('active', 'trialing', 'past_due')
+                 and (m.current_period_end is null or m.current_period_end > now() - interval '3 days'))
+$$;
+-- Pro through a team: a member of a team on a paid Team/School plan (or a solo athlete's old "plus").
+create or replace function public.pro_via_team(u uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from team_members tm where tm.user_id = u and public.team_plan(tm.team_id) in ('team', 'school', 'plus'))
+$$;
+-- 'full' while billing is off, otherwise 'pro' or 'free'.
+create or replace function public.user_tier(u uuid) returns text language sql stable security definer set search_path = public as $$
+  select case
+    when not coalesce((select billing_enabled from app_config), false) then 'full'
+    when public.pro_active(u) or public.pro_via_team(u) then 'pro'
+    else 'free' end
+$$;
+revoke all on function public.pro_active(uuid), public.pro_via_team(uuid), public.user_tier(uuid) from public, anon, authenticated;
+
+-- What the app shows on the Membership card and the upgrade sheet.
+create or replace function public.my_membership() returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'billing', coalesce((select billing_enabled from app_config), false),
+    'tier', public.user_tier(auth.uid()),
+    'source', case when public.pro_active(auth.uid()) then 'membership' when public.pro_via_team(auth.uid()) then 'team' else null end,
+    'period', (select period from pro_memberships where user_id = auth.uid()),
+    'status', (select status from pro_memberships where user_id = auth.uid()),
+    'period_end', (select current_period_end from pro_memberships where user_id = auth.uid()),
+    'paid_by_parent', coalesce((select payer is not null and payer <> user_id from pro_memberships where user_id = auth.uid()), false),
+    'has_parent', exists (select 1 from guardian_links g join team_members tm on tm.team_id = g.team_id and tm.athlete_id = g.athlete_id where tm.user_id = auth.uid() and g.guardian is not null),
+    'form_checks', coalesce((select used from feature_usage where user_id = auth.uid() and month = to_char(now() at time zone 'utc', 'YYYY-MM') and feature = 'form_check'), 0),
+    'limits', jsonb_build_object('form_checks', (select free_form_checks from app_config), 'programs', (select free_programs from app_config))
+  ) where auth.uid() is not null
+$$;
+
+-- Counts one use of a limited feature. On Free past the monthly limit it answers allowed = false
+-- and counts nothing. Pro and billing-off use is counted too (for the admin numbers) but never refused.
+create or replace function public.use_feature(f text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare u uuid := auth.uid(); tier text; m text := to_char(now() at time zone 'utc', 'YYYY-MM'); n int; lim int;
+begin
+  if u is null then raise exception 'Sign in first'; end if;
+  if f not in ('form_check') then raise exception 'Unknown feature'; end if;
+  tier := public.user_tier(u);
+  select free_form_checks into lim from app_config;
+  select used into n from feature_usage where user_id = u and month = m and feature = f;
+  if tier = 'free' and coalesce(n, 0) >= lim then
+    return jsonb_build_object('allowed', false, 'used', coalesce(n, 0), 'limit', lim, 'tier', tier);
+  end if;
+  insert into feature_usage (user_id, month, feature, used) values (u, m, f, 1)
+  on conflict (user_id, month, feature) do update set used = feature_usage.used + 1
+  returning used into n;
+  return jsonb_build_object('allowed', true, 'used', n, 'limit', lim, 'tier', tier);
+end $$;
+
+-- A parent's view of their athletes' memberships, keyed by parent code.
+create or replace function public.children_membership() returns table (code text, tier text, paid_by_me boolean, period text, period_end timestamptz)
+language sql stable security definer set search_path = public as $$
+  select g.code, public.user_tier(tm.user_id), coalesce(m.payer = auth.uid(), false), m.period, m.current_period_end
+  from guardian_links g
+  join team_members tm on tm.team_id = g.team_id and tm.athlete_id = g.athlete_id and tm.role = 'athlete'
+  left join pro_memberships m on m.user_id = tm.user_id
+  where g.guardian = auth.uid()
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['my_membership()', 'use_feature(text)', 'children_membership()'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;

@@ -11,9 +11,9 @@
 
   // Starting prices to test with beta teams (see the Motiq 1.0 plan). Stripe holds the real prices.
   const PLANS = {
-    free: { name: 'Free', price: '$0', who: 'Every athlete, forever', athletes: 15, features: ['Program builder', 'Form checker and live coaching', 'Logging, recovery and progress', 'Teams up to 15 athletes'] },
-    plus: { name: 'Athlete Plus', price: '$6 / month', who: 'An athlete or parent', athletes: 15, features: ['Everything in Free', 'Cloud video history', 'Printable form reports', 'Lift profiles and block report cards'] },
-    team: { name: 'Team', price: '$40 / month or $300 / season', who: 'A coach', athletes: 40, features: ['Everything in Plus for the whole roster', 'Up to 40 athletes', 'Command center and review queue', 'Testing reports, speed profiles and exports'] },
+    free: { name: 'Motiq Free', price: '$0', who: 'Every athlete', athletes: 15, features: ['Program builder (1 program of your own)', '3 form checks a month', 'Logging, recovery and progress', 'Teams up to 15 athletes'] },
+    plus: { name: 'Motiq Pro', price: '$9.99 / month, $79 / year or $29 / season', who: 'An athlete (parents pay for under 18s)', athletes: 15, features: ['Everything in Free', 'Unlimited form checks', 'Unlimited programs', 'Included on a paid Team plan'] },
+    team: { name: 'Team', price: '$69 / month or $249 / season', who: 'A coach', athletes: 40, features: ['Motiq Pro for every athlete on the roster', 'Up to 40 athletes', 'Command center and review queue', 'Testing reports, speed profiles and exports'] },
     school: { name: 'School or Club', price: 'From $1,500 / year', who: 'An athletic director', athletes: Infinity, features: ['Every team, no roster limit', 'School view across teams', 'Staff roles and priority help'] },
   };
   // Which plans include a feature once billing is on. 'full' = billing off, everything included.
@@ -73,7 +73,7 @@
     const isCoach = ctx.role() === 'coach';
     const name = c.plan === 'full' ? 'Everything included' : (PLANS[c.plan] || PLANS.free).name;
     return `<section class="card span-6"><div class="card-head"><h3>Plan</h3><span class="pill ${c.plan === 'full' ? 'good' : ''}">${esc(name)}</span></div>
-      <p class="muted small" style="margin-top:0">${c.billing ? 'Athletes are always free. Coaches and schools pay for team tools.' : 'Motiq is free while it’s in beta: every feature is included.'}</p>
+      <p class="muted small" style="margin-top:0">${c.billing ? 'A Team plan includes Motiq Pro for every athlete on the roster.' : 'Motiq is free while it’s in beta: every feature is included.'}</p>
       <div class="row" style="gap:.4rem;flex-wrap:wrap"><button class="btn btn-sm" data-plans="show">See plans</button>${c.billing && t && (isCoach || t.solo) && c.plan !== 'free' ? '<button class="btn btn-sm btn-ghost" data-plans="portal">Manage billing</button>' : ''}</div>
     </section>`;
   }
@@ -86,7 +86,7 @@
     return `<div class="plans-grid">${Object.entries(PLANS)
       .map(([id, p]) => `<div class="plan ${c.plan === id ? 'current' : ''}"><h4>${esc(p.name)}</h4><strong>${esc(p.price)}</strong><span class="muted small">${esc(p.who)}</span>
         <ul class="small">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-        ${id === 'plus' ? buy('plus', 'month', 'Choose Plus') : id === 'team' ? buy('team', 'month', 'Monthly') + ' ' + buy('team', 'season', 'Per season') : id === 'school' ? buy('school', 'year', 'Yearly') : ''}</div>`)
+        ${id === 'plus' ? (c.billing && root.Membership && !isCoach ? '<button class="btn btn-primary btn-sm" data-membership="show">See Pro</button>' : '') : id === 'team' ? buy('team', 'month', 'Monthly') + ' ' + buy('team', 'season', 'Per season') : id === 'school' ? buy('school', 'year', 'Yearly') : ''}</div>`)
       .join('')}</div>
       <p class="muted small">${c.billing ? (t ? 'Payments are handled by Stripe. Cancel any time and keep access to the end of the period.' : 'Sign in to choose a plan.') : 'Billing isn’t switched on yet, so everything is free during the beta.'}</p>`;
   }

@@ -653,7 +653,16 @@
     return listHTML();
   }
 
+  // Motiq Free: athletes build one program of their own (Motiq 2.0). Never limited while billing is off,
+  // for coaches, or for programs a coach assigned.
+  function mayKeep(id) {
+    if (ctx.role() !== 'athlete' || !root.Membership) return true;
+    const own = programs().filter((x) => x.ownerId === ctx.me().id).map((x) => x.id);
+    return root.Membership.allowProgram(own, id);
+  }
+
   function savePreview() {
+    if (!mayKeep(preview.id)) return null;
     const list = programs();
     const p = P.normalizeProgram(preview);
     p.ownerId = ctx.role() === 'athlete' ? ctx.me().id : 'coach';
@@ -676,6 +685,7 @@
       const start = await Dialogs.prompt('When do you want to start?', { title: 'Add to my plan', type: 'date', value: p.peakDate && peakStart(p) >= today() ? peakStart(p) : today(), ok: 'Add sessions', required: true });
       if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return;
       const saved = savePreview();
+      if (!saved) return;
       const list = P.expandProgram(saved, start, [ctx.me().id], { coachNote: 'Self-programmed', assignedBy: 'athlete' });
       // Fit to the athlete's injuries and active equipment, and plan around their games.
       const fitted = BP() ? BP().fitToAthlete(list, ctx.me(), { injuries: P.activeInjuries(ctx.state(), ctx.me().id), experience: form ? form.experience : null }) : [];
@@ -725,6 +735,7 @@
       const ids = $$('input[name=athlete]:checked', f).map((x) => x.value);
       if (!ids.length) return ctx.toast('Pick at least one athlete');
       const saved = savePreview();
+      if (!saved) return;
       const list = P.expandProgram(saved, f.start.value, ids, { coachNote: f.note.value.trim() });
       if (f.asym && f.asym.checked) Asym.applyToAssignments(list, ctx.athleteById, today());
       if (f.balance && f.balance.checked && root.Balance) root.Balance.applyToAssignments(ctx.state(), list, ctx.athleteById, today());
@@ -812,7 +823,7 @@
         if (!preview || !root.PlanLib) return;
         const L = root.PlanLib;
         const name = await Dialogs.prompt('Name it in your plan library', { title: 'Add to plan library', value: preview.name, required: true, ok: 'Add' });
-        if (!name) return;
+        if (!name || !mayKeep(null)) return;
         const copy = P.normalizeProgram({ ...JSON.parse(JSON.stringify(preview)), id: undefined });
         copy.ownerId = ctx.role() === 'athlete' ? ctx.me().id : 'coach';
         ctx.state().programs.push(copy);
@@ -846,7 +857,7 @@
         previewWeek = 0;
         return rerender();
       case 'save':
-        savePreview();
+        if (!savePreview()) return;
         ctx.toast('Program saved');
         return ctx.go('plan', 'program:' + preview.id);
       case 'assign':

@@ -626,3 +626,63 @@ test('website: the Site editor asks for an admin sign-in', async () => {
   assert.deepStrictEqual(errors, []);
   await context.close();
 });
+
+test('memberships: Free limits show the upgrade sheet once billing is on; under 18s ask a parent', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await context.addInitScript(() => localStorage.getItem('motiq:invite-only') == null && localStorage.setItem('motiq:invite-only', '0'));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const mm = { billing: true, tier: 'free', form_checks: 3, limits: { form_checks: 3, programs: 1 }, has_parent: false };
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.route(/supabase\.co/, (r) => {
+    const u = new URL(r.request().url());
+    const m = u.pathname.match(/\/rpc\/(\w+)/);
+    const json = (b) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+    if (m && m[1] === 'my_membership') return json(mm);
+    if (m && m[1] === 'my_access') return json({ invite_only: false, allowed: true });
+    return json([]);
+  });
+  await page.goto(base + '?start');
+  await page.evaluate(() => window.Tours && localStorage.setItem('athleteos:tours', JSON.stringify(Object.fromEntries(Object.keys(window.Tours.TOURS).map((k) => [k, 1])))));
+  await page.evaluate(() => window.Legal && localStorage.setItem('motiq:legal', JSON.stringify({ version: window.Legal.VERSION, acceptedAt: Date.now() })));
+  await soloAthlete(page);
+  const aid = await page.evaluate(() => JSON.parse(localStorage.getItem('athleteos:v1')).athletes[0].id);
+  await page.evaluate((a) => localStorage.setItem('athleteos:cloud', JSON.stringify({ auth: { access_token: 't', refresh_token: 'r', expires_at: Date.now() + 36e5, email: 'me@example.com', userId: 'u1', name: 'Pat' }, team: { id: 't1', name: '', role: 'athlete', athleteId: a, solo: true } })), aid);
+  await page.reload();
+  await page.waitForFunction(() => window.Membership && window.Cloud && window.Cloud.status().signedIn);
+  assert.match(await visit(page, 'settings'), /Motiq Free[\s\S]*0 of 3 free form checks left/);
+  assert.strictEqual(await page.evaluate(() => window.Membership.beforeFormCheck()), false, 'form check is stopped at the limit');
+  await page.waitForSelector('dialog[open] [data-membership=buy][data-period=season]');
+  assert.match(await page.locator('dialog[open]').innerText(), /used your 3 free form checks/);
+  await page.click('dialog[open] [data-dlg-cancel]');
+  assert.strictEqual(await page.evaluate(() => window.Membership.allowProgram(['p1'], 'p1')), true, 'editing their one program is fine');
+  assert.strictEqual(await page.evaluate(() => window.Membership.allowProgram(['p1'], 'p2')), false);
+  await page.click('dialog[open] [data-dlg-cancel]');
+  mm.has_parent = true;
+  await page.evaluate(() => window.Membership.beforeFormCheck());
+  await page.waitForSelector('dialog[open] [data-membership=parent-code]');
+  assert.equal(await page.locator('dialog[open] [data-membership=buy]').count(), 0, 'no checkout for athletes a parent manages');
+  await page.click('dialog[open] [data-dlg-cancel]');
+  mm.billing = false;
+  mm.tier = 'full';
+  assert.strictEqual(await page.evaluate(() => window.Membership.beforeFormCheck()), true, 'nothing is limited while billing is off');
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
+
+test('website: pricing shows Free, Motiq Pro founding prices and the waitlist', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/supabase\.co|fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.goto(base + 'welcome.html');
+  const p = page.locator('#pricing');
+  assert.match(await p.innerText(), /Founding beta pricing[\s\S]*\$9\.99/);
+  await page.click('#pricing [data-bill=season]');
+  assert.match(await p.locator('.hot .price').innerText(), /\$29/);
+  assert.equal(await p.locator('a[href="#beta"]').count(), 1);
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+});
