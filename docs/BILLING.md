@@ -25,9 +25,10 @@ What isn't locked: form analysis runs on the phone, and live coaching sets aren'
 Do everything in Stripe **test mode** first.
 
 1. Create a Stripe account (an adult account holder; ideally your LLC and its bank account). Set the statement descriptor to MOTIQ and add the logo under Settings › Branding.
+   In Settings › Public details, add the Terms of Service URL (https://getmotiq.app/terms.html) and Privacy URL. Checkout asks buyers to tick the terms box and shows the auto-renewal wording, and it refuses to open without that URL.
 2. Create products and prices, and copy each price id (`price_...`):
    - Motiq Pro: $9.99 monthly (recurring), $79 yearly (recurring), $29 season pass (**one-time**)
-   - Team: $40 monthly (recurring), $300 per season (recurring every 4 months, or one you renew by hand)
+   - Team: $69 monthly (recurring), $249 per season (recurring every 4 months, or one you renew by hand)
    - School: yearly (recurring)
 3. Customer portal (Settings › Billing › Customer portal): allow cancelling, switching plans, updating the card and viewing invoices.
 4. Customer emails (Settings › Customer emails): receipts, failed payments, upcoming renewals.

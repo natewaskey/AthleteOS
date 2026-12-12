@@ -13,7 +13,7 @@
   const PLANS = {
     free: { name: 'Motiq Free', price: '$0', who: 'Every athlete', athletes: 15, features: ['Program builder (1 program of your own)', '3 form checks a month', 'Logging, recovery and progress', 'Teams up to 15 athletes'] },
     plus: { name: 'Motiq Pro', price: '$9.99 / month, $79 / year or $29 / season', who: 'An athlete (parents pay for under 18s)', athletes: 15, features: ['Everything in Free', 'Unlimited form checks', 'Unlimited programs', 'Included on a paid Team plan'] },
-    team: { name: 'Team', price: '$40 / month or $300 / season', who: 'A coach', athletes: 40, features: ['Motiq Pro for every athlete on the roster', 'Up to 40 athletes', 'Command center and review queue', 'Testing reports, speed profiles and exports'] },
+    team: { name: 'Team', price: '$69 / month or $249 / season', who: 'A coach', athletes: 40, features: ['Motiq Pro for every athlete on the roster', 'Up to 40 athletes', 'Command center and review queue', 'Testing reports, speed profiles and exports'] },
     school: { name: 'School or Club', price: 'From $1,500 / year', who: 'An athletic director', athletes: Infinity, features: ['Every team, no roster limit', 'School view across teams', 'Staff roles and priority help'] },
   };
   // Which plans include a feature once billing is on. 'full' = billing off, everything included.

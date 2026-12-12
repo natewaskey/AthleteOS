@@ -152,6 +152,16 @@ Deno.serve(async (req) => {
       customer_email: u.user.email,
       allow_promotion_codes: true, // founding member codes
       metadata: meta,
+      // Clear consent to the terms and to auto-renewal (needs a Terms of Service URL in Stripe › Settings › Public details).
+      consent_collection: { terms_of_service: 'required' },
+      custom_text: {
+        submit: {
+          message:
+            period === 'season'
+              ? 'One payment for 4 months of Motiq Pro. It does not renew.'
+              : `Motiq Pro renews automatically every ${period} at this price until you cancel. Cancel any time in Motiq › Settings › Membership › Manage billing.`,
+        },
+      },
       ...(period === 'season' ? { customer_creation: 'always' as const } : { subscription_data: { metadata: meta } }),
       success_url: `${appUrl}#settings?billing=done`,
       cancel_url: `${appUrl}#settings`,
@@ -171,6 +181,8 @@ Deno.serve(async (req) => {
       line_items: [{ price, quantity: 1 }],
       customer_email: u.user.email,
       allow_promotion_codes: true, // founding-team codes
+      consent_collection: { terms_of_service: 'required' },
+      custom_text: { submit: { message: 'Your plan renews automatically at this price until you cancel. Cancel any time in Motiq › Settings › Plan › Manage billing.' } },
       subscription_data: { metadata: { team: body.team, plan: body.plan } },
       success_url: `${appUrl}#settings?billing=done`,
       cancel_url: `${appUrl}#settings`,

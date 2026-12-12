@@ -23,6 +23,7 @@
     season: { label: '$29', per: '4-month season', note: 'Paid once, doesn’t renew' },
   };
   const FREE = { formChecks: 3, programs: 1 };
+  const RENEW = 'Monthly and yearly renew automatically at that price until cancelled; cancel any time in Settings › Membership › Manage billing. The season pass is paid once and doesn’t renew.';
   const COMPARE = [
     ['Sport-matched program builder', '1 program', 'Unlimited'],
     ['Form checker', '3 a month', 'Unlimited'],
@@ -42,7 +43,7 @@
   const tierName = (m) => (!m || !m.billing || m.tier === 'full' ? 'Everything included' : m.tier === 'pro' ? 'Motiq Pro' : 'Motiq Free');
 
   if (node) {
-    module.exports = { PRICES, FREE, COMPARE, limited, formChecksLeft, canFormCheck, canSaveProgram, programLimit, tierName };
+    module.exports = { PRICES, RENEW, FREE, COMPARE, limited, formChecksLeft, canFormCheck, canSaveProgram, programLimit, tierName };
     return;
   }
 
@@ -144,7 +145,7 @@
         ? `<div class="card" style="margin:.6rem 0"><h4 style="margin:0 0 .3rem">Ask a parent to unlock Pro</h4>
             <p class="small muted" style="margin:0 0 .5rem">Athletes under 18 don’t pay. Your parent or guardian signs in to Motiq with their own account, enters your parent code and taps <b>Unlock Pro</b>.</p>
             <button type="button" class="btn btn-primary btn-sm" data-membership="parent-code">Show my parent code</button><div data-mem-code class="small" style="margin-top:.5rem"></div></div>`
-        : `${priceButtons()}<p class="muted small">Payments are handled by Stripe. Founding beta prices. Cancel any time and keep Pro to the end of what you paid for.</p>`;
+        : `${priceButtons()}<p class="muted small">${esc(RENEW)} You keep Pro to the end of what you paid for. Payments are handled by Stripe. Founding beta prices. By buying you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</p>`;
     return `<h2 id="app-dialog-title">${esc(head)}</h2><p class="muted">${esc(why)}</p>${compareTable()}${buy}
       <p class="small muted">On a team with a paid Team plan? Pro is included: ask your coach.</p>
       <div class="dialog-actions"><button type="button" class="btn" data-dlg-cancel>Not now</button></div>`;
@@ -207,7 +208,7 @@
   function parentSheet(code) {
     root.Dialogs.html(
       `<h2 id="app-dialog-title">Unlock Motiq Pro</h2><p class="muted">Unlimited form checks and programs for your athlete. You pay; they never see a card screen.</p>${compareTable()}${priceButtons(`data-code="${esc(code)}"`)}
-      <p class="muted small">Payments are handled by Stripe. Founding beta prices. Cancel any time from this page.</p>
+      <p class="muted small">${esc(RENEW.replace('Settings › Membership › Manage billing', 'Your athletes › Manage billing'))} Payments are handled by Stripe. Founding beta prices. By buying you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</p>
       <div class="dialog-actions"><button type="button" class="btn" data-dlg-cancel>Not now</button></div>`,
       { wide: true }
     );
